@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
 import { redisDel } from '../config/redis.js';
 import { enqueueDisconnectedCustomer, handleCustomerReconnected } from '../services/telegramAlertService.js';
 
@@ -138,19 +137,6 @@ export async function handlePppEvent(req: Request, res: Response) {
 
     // Invalidate Redis active users cache agar panel admin langsung melihat status teranyar (0-latency)
     redisDel('mikrotik:active_users:all').catch(() => {});
-
-    // 5. Sinkronisasi status ke Firebase jika aktif
-    try {
-      const db = getFirestore();
-      if (db && customer) {
-        await db.collection('customers').doc(customer.id).set({
-          is_online: isOnline,
-          last_event: action,
-          last_event_at: now.toISOString(),
-          current_ip: ip || null
-        }, { merge: true });
-      }
-    } catch (_) {}
 
     return res.json({
       success: true,

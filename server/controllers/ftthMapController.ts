@@ -52,16 +52,6 @@ export async function deleteSplitterTypeHandler(req: Request, res: Response) {
   }
 }
 
-export async function syncToFirebaseHandler(req: Request, res: Response) {
-  try {
-    const { migrateAllPgDataToFirestore } = await import('../migratePgToFirestore.js');
-    const result = await migrateAllPgDataToFirestore();
-    res.json({ success: true, message: 'Seluruh data PostgreSQL berhasil disalin ke Firebase Cloud Firestore!', ...result });
-  } catch (err: any) {
-    res.status(500).json({ success: false, message: `Gagal sinkronisasi data ke Firebase: ${err.message}` });
-  }
-}
-
 export async function getFtthTrafficHistory(req: Request, res: Response) {
   try {
     const { nodeId } = req.query;

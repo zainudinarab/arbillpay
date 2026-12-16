@@ -3,7 +3,6 @@ import { pool } from '../config/db.js';
 import { getAllCustomers, createCustomer, deleteCustomer } from '../models/customerModel.js';
 import { syncCustomerToFtthNode, removeCustomerFtthNode } from '../models/ftthMapModel.js';
 import { RouterOSAPI } from 'node-routeros';
-import { getFirestore } from '../config/firebase.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { addIsoDuration } from '../utils/duration.js';
@@ -501,33 +500,6 @@ export async function checkPhone(req: Request, res: Response) {
   const cleanPhone = String(phone_number).trim();
   const safeUserId = userId ? String(userId).trim() : null;
 
-  // Helper for Firestore lookup
-  const checkInFirestore = async () => {
-    const db = getFirestore();
-    if (!db) return null;
-    const snap = await db.collection('customers').get();
-    let match: any = null;
-    snap.forEach((doc: any) => {
-      if (doc.id !== '_init') {
-        const d = doc.data();
-        if ((safeUserId && d.user_id === safeUserId) || d.phone_number === cleanPhone) {
-          match = { id: doc.id, ...d };
-        }
-      }
-    });
-    if (match) {
-      return { success: true, isLinked: true, matchFound: true, customer: match };
-    }
-    return { success: true, isLinked: false, matchFound: false };
-  };
-
-  if (process.env.DB_DRIVER === 'firebase') {
-    try {
-      const fbRes = await checkInFirestore();
-      if (fbRes) return res.json(fbRes);
-    } catch (_) {}
-  }
-
   try {
     const alreadyLinked = await pool.query(`
       SELECT c.id, c.name, c.connection_type, c.status, c.custom_price,
@@ -577,11 +549,6 @@ export async function checkPhone(req: Request, res: Response) {
       matchFound: false
     });
   } catch (err: any) {
-    console.warn('[CHECK PHONE] Postgres query error, fallback to Firestore:', err.message);
-    try {
-      const fbRes = await checkInFirestore();
-      if (fbRes) return res.json(fbRes);
-    } catch (_) {}
     res.status(500).json({ success: false, message: err.message });
   }
 }

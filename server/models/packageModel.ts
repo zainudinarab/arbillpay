@@ -1,5 +1,4 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from 'firebase-admin/firestore';
 import { mikrotikTimeToIso } from '../controllers/mikrotikController.js';
 
 export interface Package {
@@ -26,20 +25,6 @@ export interface Package {
 }
 
 export async function getAllPackages(): Promise<Package[]> {
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('packages').get();
-      const list: Package[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() } as Package);
-        }
-      });
-      return list;
-    }
-  }
-
   const result = await pool.query('SELECT id, name, type, price, speed_limit, validity_iso, grace_period_iso, only_one_user, uptime_limit, quota_mb, COALESCE(fup_enabled, false) as fup_enabled, COALESCE(fup_action, \'speed\') as fup_action, fup_profile, COALESCE(fup_speed, \'1M/1M\') as fup_speed, mikrotik_profile, shared_users, COALESCE(lock_server, false) as lock_server, COALESCE(expired_mode, \'rem\') as expired_mode, COALESCE(is_active, true) as is_active, created_at FROM packages ORDER BY type ASC, price ASC');
   return result.rows;
 }
@@ -80,14 +65,6 @@ export async function createPackage(data: any) {
     shared_users: sUsers,
     created_at: new Date().toISOString()
   };
-
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('packages').doc(pkgId).set(pkgObj);
-      return pkgObj;
-    }
-  }
 
   const result = await pool.query(`
     INSERT INTO packages (
@@ -156,14 +133,6 @@ export async function updatePackage(id: string, data: any) {
     shared_users: sUsers
   };
 
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('packages').doc(id).set(pkgObj, { merge: true });
-      return pkgObj;
-    }
-  }
-
   const result = await pool.query(`
     UPDATE packages
     SET name = $1,
@@ -210,14 +179,6 @@ export async function updatePackage(id: string, data: any) {
 }
 
 export async function deletePackage(id: string) {
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('packages').doc(id).delete();
-      return true;
-    }
-  }
-
   await pool.query('DELETE FROM packages WHERE id = $1', [id]);
   return true;
 }

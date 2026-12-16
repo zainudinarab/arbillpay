@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import { pool } from '../config/db.js';
 import { getAllVouchers, generateRandomCode, deleteBatchVouchers } from '../models/voucherModel.js';
 import { RouterOSAPI } from 'node-routeros';
-import { getFirestore } from '../config/firebase.js';
 import { isoToMikrotikTime } from './mikrotikController.js';
 
 export async function listVouchers(req: Request, res: Response) {
@@ -178,77 +177,6 @@ export async function removeBatchVouchers(req: Request, res: Response) {
  */
 export async function listAvailableVouchers(req: Request, res: Response) {
   const routerFilter = ((req.query.router_id || req.query.routerId || req.query.router || req.query.rtr || '') as string).trim();
-
-  // Helper to fetch from Cloud Firestore
-  const fetchFromFirestore = async () => {
-    const db = getFirestore();
-    if (!db) return null;
-    const [pkgSnap, vcSnap] = await Promise.all([
-      db.collection('packages').get(),
-      db.collection('hotspot_vouchers').get()
-    ]);
-
-    const packages: any[] = [];
-    pkgSnap.forEach((doc: any) => {
-      if (doc.id !== '_init') {
-        const data = doc.data();
-        const matchesRouter = !routerFilter || 
-          data.router_id === routerFilter || 
-          (data.router_name && data.router_name.toLowerCase() === routerFilter.toLowerCase());
-        if ((!data.type || data.type === 'hotspot' || data.type === 'hotspot_voucher') && matchesRouter) {
-          packages.push({ id: doc.id, ...data });
-        }
-      }
-    });
-
-    const activeVouchers: any[] = [];
-    vcSnap.forEach((doc: any) => {
-      if (doc.id !== '_init') {
-        const data = doc.data();
-        const matchesRouter = !routerFilter || 
-          data.router_id === routerFilter || 
-          (data.router_name && data.router_name.toLowerCase() === routerFilter.toLowerCase());
-        if (data.status === 'active' && !data.sold_to && matchesRouter) {
-          activeVouchers.push({ id: doc.id, ...data });
-        }
-      }
-    });
-
-    const ondemand = packages.map((p: any) => ({
-      profile_id: p.id,
-      profile_name: p.name,
-      package_name: p.name,
-      price: Number(p.price) || 5000,
-      rate_limit: p.speed_limit || '10 Mbps',
-      validity_iso: p.validity_iso || '',
-      uptime_limit: p.uptime_limit || '',
-      validity_days: Number(p.validity_days || p.validity_value) || 1,
-      validity_unit: p.validity_unit || 'day',
-      validity_value: Number(p.validity_value) || 1,
-      shared_users: Number(p.shared_users) || 1,
-      quota_mb: Number(p.quota_mb) || 0,
-      router_id: p.router_id || 'rtr-cloud',
-      router_name: p.router_name || 'Cloud Hotspot',
-      stock: 999,
-      mode: 'ondemand'
-    }));
-
-    return {
-      success: true,
-      pregenerated: activeVouchers,
-      ondemand: ondemand,
-      groups: ondemand
-    };
-  };
-
-  if (process.env.DB_DRIVER === 'firebase') {
-    try {
-      const fbResult = await fetchFromFirestore();
-      if (fbResult) return res.json(fbResult);
-    } catch (fbErr: any) {
-      console.warn('[VOUCHERS AVAILABLE] Firebase fallback notice:', fbErr.message);
-    }
-  }
 
   try {
     // 1. Profil dengan stok voucher pre-generated (Wajib terhubung ke Paket Aktif & Profil Aktif)
@@ -455,11 +383,7 @@ export async function listAvailableVouchers(req: Request, res: Response) {
       groups: allGroups.length > 0 ? allGroups : onDemandResult.rows.map(attachFlashSaleInfo)
     });
   } catch (err: any) {
-    console.warn('[VOUCHERS AVAILABLE] Postgres query error, attempting Cloud Firestore fallback:', err.message);
-    try {
-      const fbResult = await fetchFromFirestore();
-      if (fbResult) return res.json(fbResult);
-    } catch (_) {}
+    res.status(500).json({ success: false, message: err.message });
   }
 }
 
@@ -1185,23 +1109,6 @@ export async function handleVoucherFirstLogin(req: Request, res: Response) {
       WHERE id = $7
     `, [now, mac || null, ip || null, expiredAt, effectiveProfileName, routerProfileId, voucher.id]);
 
-    // 5. Update Cloud Firestore jika menggunakan mode Firebase
-    try {
-      const db = getFirestore();
-      if (db) {
-        await db.collection('hotspot_vouchers').doc(voucher.id).set({
-          status: 'used',
-          first_login_at: now.toISOString(),
-          mac_address: mac || null,
-          ip_address: ip || null,
-          profile_name: effectiveProfileName || null,
-          expired_at: expiredAt.toISOString()
-        }, { merge: true });
-      }
-    } catch (fbErr: any) {
-      console.warn('[VOUCHER FIRST-LOGIN] Firebase sync notice:', fbErr.message);
-    }
-
     console.log(`✅ [VOUCHER FIRST-LOGIN] Voucher ${code} (Profile: ${effectiveProfileName || '-'}) BERHASIL DIAKTIFKAN! Aktif: ${now.toISOString()} | Expired: ${expiredAt.toISOString()} | MAC: ${mac || '-'}`);
 
     return res.json({
@@ -1326,27 +1233,6 @@ export async function handleVoucherLogout(req: Request, res: Response) {
       voucher.id
     ]);
 
-    // Update Firestore jika terpasang
-    try {
-      const db = getFirestore();
-      if (db) {
-        await db.collection('hotspot_vouchers').doc(voucher.id).set({
-          bytes_in: Number(cleanBytesIn),
-          bytes_out: Number(cleanBytesOut),
-          bytes_total: Number(cleanBytesTotal),
-          uptime_seconds: uptimeSeconds,
-          uptime_formatted: uptimeStr || `${uptimeSeconds}s`,
-          last_logout_at: new Date().toISOString(),
-          logout_cause: rawCause || 'disconnect',
-          is_quota_exhausted: isQuotaExhausted,
-          is_uptime_exhausted: isUptimeExhausted,
-          status: finalStatus
-        }, { merge: true });
-      }
-    } catch (fbErr: any) {
-      console.warn('[VOUCHER LOGOUT] Firebase sync notice:', fbErr.message);
-    }
-
     console.log(`✅ [VOUCHER LOGOUT] Selesai update voucher ${code}: Status=${finalStatus} | QuotaExhausted=${isQuotaExhausted} | UptimeExhausted=${isUptimeExhausted}`);
 
     return res.json({
@@ -1398,34 +1284,6 @@ export async function getVoucherStatus(req: Request, res: Response) {
     `, [code, routerFilter]);
 
     if (vcRes.rows.length === 0) {
-      // Fallback cek Cloud Firestore jika aktif
-      const db = getFirestore();
-      if (db) {
-        const snap = await db.collection('hotspot_vouchers').where('code', '==', code).limit(1).get();
-        if (!snap.empty) {
-          const vData = snap.docs[0].data();
-          let fLogin = vData.first_login_at || vData.first_login || null;
-          let expAt = vData.expired_at || null;
-          if (fLogin && !expAt) {
-            expAt = addIsoDurationToDate(new Date(fLogin), vData.validity_iso || 'P1D').toISOString();
-          }
-          return res.json({
-            success: true,
-            voucher: {
-              id: snap.docs[0].id,
-              code: vData.code || code,
-              status: vData.status,
-              package_name: vData.package_name || vData.profile_name || 'Voucher Hotspot',
-              profile_name: vData.profile_name,
-              first_login: fLogin,
-              first_login_at: fLogin,
-              expired_at: expAt,
-              is_expired: expAt ? new Date(expAt).getTime() <= Date.now() : false
-            }
-          });
-        }
-      }
-
       return res.json({ 
         success: true, 
         not_found: true, 

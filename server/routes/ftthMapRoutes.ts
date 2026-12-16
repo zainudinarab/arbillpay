@@ -5,7 +5,6 @@ import {
   getSplitterTypesHandler, 
   addSplitterTypeHandler, 
   deleteSplitterTypeHandler, 
-  syncToFirebaseHandler,
   getFtthTrafficHistory,
   triggerTrafficRollupManual
 } from '../controllers/ftthMapController.js';
@@ -14,7 +13,6 @@ const router = Router();
 
 router.get('/map', getFtthMap);
 router.post('/map/save', saveFtthMap);
-router.post('/map/sync-to-firebase', syncToFirebaseHandler);
 
 router.get('/splitter-types', getSplitterTypesHandler);
 router.post('/splitter-types', addSplitterTypeHandler);

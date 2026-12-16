@@ -1,5 +1,4 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
 
 export function generateRandomCode(length: number, charType: string, prefix: string = '') {
   let chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -15,23 +14,7 @@ export function generateRandomCode(length: number, charType: string, prefix: str
 }
 
 export async function getAllVouchers() {
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('hotspot_vouchers').get();
-      const list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return list;
-    }
-  }
-
-  try {
-    const result = await pool.query(`
+  const result = await pool.query(`
       SELECT v.id, v.batch_id, v.router_id, v.router_profile_id, v.code, v.password, v.status, v.comment, v.created_at,
              v.is_synced, v.last_synced_at, v.sync_error,
              v.sold_to, v.sold_at, v.invoice_id, v.invoice_number,
@@ -46,22 +29,6 @@ export async function getAllVouchers() {
       ORDER BY v.created_at DESC, v.code ASC
     `);
     return result.rows;
-  } catch (err: any) {
-    console.warn('[VOUCHERS] Postgres query failed, falling back to Cloud Firestore:', err.message);
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('hotspot_vouchers').get();
-      const list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return list;
-    }
-    throw err;
-  }
 }
 
 export async function deleteBatchVouchers(batchId: string) {

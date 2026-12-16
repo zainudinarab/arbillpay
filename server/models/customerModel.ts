@@ -1,21 +1,9 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
 import crypto from 'crypto';
 import { RouterOSAPI } from 'node-routeros';
 import { removeCustomerFtthNode } from './ftthMapModel.js';
 
-const getDriver = () => process.env.DB_DRIVER || 'postgres';
-
 export async function getAllCustomers() {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snapshot = await db.collection('customers').orderBy('created_at', 'desc').get();
-      return snapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
-    }
-  }
-
   const result = await pool.query(`
     SELECT c.id, c.user_id, c.customer_code, c.name, c.phone_number, c.address, c.connection_type, 
            c.dusun, c.desa, c.kecamatan, c.kabupaten, c.provinsi,
@@ -100,15 +88,6 @@ export async function createCustomer(data: any) {
     created_at: now
   };
 
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('customers').doc(customerId).set(customerObj);
-      return { customer: customerObj, code };
-    }
-  }
-
   const result = await pool.query(`
     INSERT INTO customers (
       id, user_id, customer_code, name, phone_number, address, connection_type, 
@@ -134,19 +113,6 @@ export async function createCustomer(data: any) {
 }
 
 export async function deleteCustomer(id: string, deleteFromMikrotik: boolean = true) {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const docRef = db.collection('customers').doc(id);
-      const doc = await docRef.get();
-      if (!doc.exists) return null;
-      const data = doc.data();
-      await docRef.delete();
-      return { id: doc.id, name: data.name };
-    }
-  }
-
   // 1. Fetch customer & router details before deletion to remove secret from MikroTik if present
   let custRow: any = null;
   try {
@@ -199,15 +165,5 @@ export async function deleteCustomer(id: string, deleteFromMikrotik: boolean = t
 
   // 5. Delete customer record from PostgreSQL
   const result = await pool.query('DELETE FROM customers WHERE id = $1 RETURNING id, name', [id]);
-  const deletedCust = result.rows[0] || null;
-
-  // 6. Also delete from Firestore if Firebase Admin is connected so it doesn't resurrect
-  try {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('customers').doc(id).delete();
-    }
-  } catch (_) {}
-
-  return deletedCust;
+  return result.rows[0] || null;
 }

@@ -13,8 +13,6 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@firebase/app": "^0.16.0",
-    "@firebase/firestore": "^4.17.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.1.14",
     "@types/bcryptjs": "^2.4.6",
@@ -28,8 +26,6 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "firebase": "^12.17.0",
-    "firebase-admin": "^14.2.0",
     "html2canvas": "^1.4.1",
     "html5-qrcode": "^2.3.8",
     "ioredis": "^6.0.0",

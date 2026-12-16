@@ -1,7 +1,4 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
-
-const getDriver = () => process.env.DB_DRIVER || 'postgres';
 
 export interface FtthNodeData {
   id: string;
@@ -118,41 +115,6 @@ async function ensureTablesExist() {
 }
 
 export async function getFtthMapTopology() {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const nodesSnap = await db.collection('ftth_nodes').get();
-      const cablesSnap = await db.collection('ftth_cables').get();
-      
-      const nodes = nodesSnap.docs.map((doc: any) => ({
-        id: doc.id,
-        name: doc.data().name,
-        type: doc.data().type,
-        lat: Number(doc.data().lat),
-        lng: Number(doc.data().lng),
-        splitterCapacity: Number(doc.data().splitterCapacity || 8),
-        customerId: doc.data().customerId || null
-      }));
-
-      const lines = cablesSnap.docs.map((doc: any) => ({
-        id: doc.id,
-        fromId: doc.data().fromId,
-        fromPort: Number(doc.data().fromPort || 1),
-        toId: doc.data().toId,
-        toPort: Number(doc.data().toPort || 1),
-        waypoints: doc.data().waypoints || [],
-        cableColor: doc.data().cableColor || undefined,
-        coreNumber: doc.data().coreNumber || undefined,
-        cableType: doc.data().cableType || undefined,
-        totalCores: doc.data().totalCores || 4,
-        coreSplicingMap: doc.data().coreSplicingMap || {}
-      }));
-
-      return { nodes, lines };
-    }
-  }
-
   await ensureTablesExist();
 
   const nodesRes = await pool.query('SELECT id, name, type, lat, lng, splitter_capacity, splitter_ratio, output_power, sfp_powers, attenuation_db, customer_id, internal_splitters FROM ftth_nodes');
@@ -193,61 +155,6 @@ export async function getFtthMapTopology() {
 }
 
 export async function saveFtthMapTopology(nodes: FtthNodeData[], lines: FtthCableData[]) {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const batch = db.batch();
-      
-      const existingNodes = await db.collection('ftth_nodes').get();
-      existingNodes.docs.forEach((doc: any) => batch.delete(doc.ref));
-
-      const existingCables = await db.collection('ftth_cables').get();
-      existingCables.docs.forEach((doc: any) => batch.delete(doc.ref));
-
-      nodes.forEach(n => {
-        const ref = db.collection('ftth_nodes').doc(n.id);
-        batch.set(ref, {
-          name: n.name || n.type,
-          type: n.type,
-          lat: Number(n.lat),
-          lng: Number(n.lng),
-          splitterCapacity: Number(n.splitterCapacity || 8),
-          splitterRatio: n.splitterRatio || '1:8',
-          outputPower: n.outputPower !== undefined ? Number(n.outputPower) : 9.0,
-          sfpPowerList: n.sfpPowerList || [],
-          attenuationDb: n.attenuationDb !== undefined ? Number(n.attenuationDb) : 0,
-          customerId: n.customerId || null,
-          internalSplitters: n.internalSplitters || [],
-          updated_at: new Date()
-        });
-      });
-
-      lines.forEach(l => {
-        const ref = db.collection('ftth_cables').doc(l.id);
-        const rawCores = (l as any).totalCores || (l as any).total_cores;
-        batch.set(ref, {
-          fromId: l.fromId,
-          fromPort: Number(l.fromPort || 1),
-          toId: l.toId,
-          toPort: Number(l.toPort || 1),
-          waypoints: l.waypoints || [],
-          cableLengthM: Number(l.cableLengthM || 0),
-          attenuationDb: Number(l.attenuationDb || 0),
-          cableColor: l.cableColor || null,
-          coreNumber: l.coreNumber || null,
-          cableType: l.cableType || null,
-          totalCores: rawCores !== undefined && rawCores !== null ? Number(rawCores) : 4,
-          coreSplicingMap: l.coreSplicingMap || (l as any).core_splicing_map || {},
-          updated_at: new Date()
-        });
-      });
-
-      await batch.commit();
-      return { success: true, countNodes: nodes.length, countLines: lines.length };
-    }
-  }
-
   await ensureTablesExist();
 
   // PostgreSQL Persistence Transaction

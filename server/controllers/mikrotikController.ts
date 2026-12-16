@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db.js';
 import { testMikrotikConnection, fetchRealMikrotikIdentity } from '../services/mikrotikService.js';
 import { RouterOSAPI } from 'node-routeros';
-import { getFirestore } from '../config/firebase.js';
 import crypto from 'crypto';
 import { parseMikrotikHotspotComment, parseMikrotikPppComment, cleanToDateOnly } from '../utils/mikrotikComment.js';
 import { redisGet, redisSet, redisDel, isRedisReady } from '../config/redis.js';
@@ -11,21 +10,6 @@ import { enqueueDisconnectedCustomer, handleCustomerReconnected } from '../servi
 
 // --- ROUTERS ---
 export async function listRouters(req: Request, res: Response) {
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('routers').get();
-      const list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return res.json({ success: true, routers: list });
-    }
-  }
-
   try {
     const result = await pool.query(`
       SELECT r.id, r.name, r.ip_address, r.api_port, r.username, r.password, r.status, 
@@ -53,17 +37,6 @@ export async function listRouters(req: Request, res: Response) {
     `);
     res.json({ success: true, routers: result.rows });
   } catch (err: any) {
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('routers').get();
-      const list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      return res.json({ success: true, routers: list });
-    }
     res.status(500).json({ success: false, message: err.message });
   }
 }
@@ -88,45 +61,20 @@ export async function testConnection(req: Request, res: Response) {
 
     let routerUserPass = { user: cleanUser, pass: cleanPass };
     if (router_id && (!password || !username)) {
-      if (process.env.DB_DRIVER === 'firebase') {
-        const db = getFirestore();
-        if (db) {
-          try {
-            const docSnap = await db.collection('routers').doc(String(router_id)).get();
-            if (docSnap.exists) {
-              const d = docSnap.data() || {};
-              routerUserPass.user = username?.trim() || d.username || cleanUser;
-              routerUserPass.pass = password || d.password || '';
-            }
-          } catch (_) {}
+      try {
+        const rRes = await pool.query('SELECT username, password FROM routers WHERE id = $1', [router_id]);
+        if (rRes.rows.length > 0) {
+          routerUserPass.user = username?.trim() || rRes.rows[0].username || cleanUser;
+          routerUserPass.pass = password || rRes.rows[0].password || '';
         }
-      } else {
-        try {
-          const rRes = await pool.query('SELECT username, password FROM routers WHERE id = $1', [router_id]);
-          if (rRes.rows.length > 0) {
-            routerUserPass.user = username?.trim() || rRes.rows[0].username || cleanUser;
-            routerUserPass.pass = password || rRes.rows[0].password || '';
-          }
-        } catch (_) {}
-      }
+      } catch (_) {}
     }
 
     const liveApi = await fetchRealMikrotikIdentity(cleanHost, cleanPort, routerUserPass.user, routerUserPass.pass);
 
     if (liveApi.connected) {
       if (router_id && liveApi.identity) {
-        if (process.env.DB_DRIVER === 'firebase') {
-          const db = getFirestore();
-          if (db) {
-            await db.collection('routers').doc(String(router_id)).set({
-              name: liveApi.identity,
-              status: 'online',
-              last_synced: new Date().toISOString()
-            }, { merge: true }).catch(() => {});
-          }
-        } else {
-          await pool.query('UPDATE routers SET name = $1, status = $2, last_synced = NOW() WHERE id = $3', [liveApi.identity, 'online', router_id]).catch(() => {});
-        }
+        await pool.query('UPDATE routers SET name = $1, status = $2, last_synced = NOW() WHERE id = $3', [liveApi.identity, 'online', router_id]).catch(() => {});
       }
 
       res.json({

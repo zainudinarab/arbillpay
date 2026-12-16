@@ -1,9 +1,6 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-
-const getDriver = () => process.env.DB_DRIVER || 'postgres';
 
 /**
  * Pembersihan otomatis integritas user:
@@ -12,9 +9,6 @@ const getDriver = () => process.env.DB_DRIVER || 'postgres';
  * 3. Hapus duplikasi user dengan nomor HP / email yang sama persis
  */
 export async function cleanupUserIntegrity() {
-  const driver = getDriver();
-  if (driver === 'firebase') return;
-
   try {
     // 1. Bersihkan arabpay_user_id bernilai '00000000-...'
     await pool.query("UPDATE users SET arabpay_user_id = NULL WHERE arabpay_user_id LIKE '00000000%'");
@@ -75,15 +69,6 @@ export async function cleanupUserIntegrity() {
 export async function getAllUsers() {
   await cleanupUserIntegrity();
 
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snapshot = await db.collection('users').orderBy('created_at', 'desc').get();
-      return snapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
-    }
-  }
-
   const result = await pool.query(
     'SELECT id, username, name, email, phone_number, arabpay_user_id, role, created_at FROM users ORDER BY created_at DESC'
   );
@@ -139,16 +124,6 @@ export async function createUser(data: { username: string; name: string; email: 
     created_at: now
   };
 
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('users').doc(userId).set(userObj);
-      const { password_hash, ...publicUser } = userObj;
-      return publicUser;
-    }
-  }
-
   const result = await pool.query(
     `INSERT INTO users (id, username, name, email, phone_number, role, password_hash)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -159,33 +134,6 @@ export async function createUser(data: { username: string; name: string; email: 
 }
 
 export async function updateUser(id: string, data: { name?: string; username?: string; email?: string; phone_number?: string; role?: string; password?: string; arabpay_user_id?: string }) {
-  const driver = getDriver();
-
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const docRef = db.collection('users').doc(id);
-      const doc = await docRef.get();
-      if (!doc.exists) return null;
-
-      const updateData: any = {};
-      if (data.name) updateData.name = data.name.trim();
-      if (data.email) updateData.email = data.email.trim().toLowerCase();
-      if (data.phone_number !== undefined) updateData.phone_number = data.phone_number;
-      if (data.role) updateData.role = data.role;
-      if (data.username) updateData.username = data.username.trim().toLowerCase();
-      if (data.arabpay_user_id && !data.arabpay_user_id.startsWith('00000000')) updateData.arabpay_user_id = data.arabpay_user_id.trim();
-      if (data.password && data.password.trim().length >= 4) {
-        updateData.password_hash = await bcrypt.hash(data.password.trim(), 10);
-      }
-
-      await docRef.update(updateData);
-      const updatedDoc = await docRef.get();
-      const { password_hash, ...resUser } = updatedDoc.data();
-      return resUser;
-    }
-  }
-
   const targetUserCheck = await pool.query('SELECT id, name, email, phone_number, role, arabpay_user_id FROM users WHERE id = $1 OR arabpay_user_id = $1 LIMIT 1', [id]);
   if (targetUserCheck.rows.length === 0) {
     return null;
@@ -254,21 +202,6 @@ export async function updateOwnerProfile(userId: string | undefined, data: { nam
   const ownerUserId = (process.env.ARABPAY_OWNER_USER_ID || '019f74af9fcdWDgDxM8g').trim();
   const targetId = userId || ownerUserId;
 
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const docRef = db.collection('users').doc(targetId);
-      await docRef.set({
-        name: data.name?.trim(),
-        email: data.email?.trim().toLowerCase(),
-        phone_number: data.phone_number?.trim()
-      }, { merge: true });
-      const doc = await docRef.get();
-      return { id: doc.id, ...doc.data() };
-    }
-  }
-
   const result = await pool.query(
     `UPDATE users 
      SET name = COALESCE($1, name),
@@ -283,15 +216,6 @@ export async function updateOwnerProfile(userId: string | undefined, data: { nam
 
 export async function findUserByIdentity(identity: string) {
   const cleanIdentity = identity.trim().toLowerCase();
-  const driver = getDriver();
-
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snapshot = await db.collection('users').where('username', '==', cleanIdentity).get();
-      if (!snapshot.empty) return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
-    }
-  }
 
   const result = await pool.query(
     'SELECT id, username, name, email, phone_number, role, password_hash, password FROM users WHERE username = $1 OR email = $1 OR phone_number = $1',
@@ -301,28 +225,10 @@ export async function findUserByIdentity(identity: string) {
 }
 
 export async function updatePasswordHash(userId: string, newHash: string) {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('users').doc(userId).update({ password_hash: newHash });
-      return;
-    }
-  }
-
   await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, userId]);
 }
 
 export async function deleteUser(id: string) {
-  const driver = getDriver();
-  if (driver === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      await db.collection('users').doc(id).delete();
-      return true;
-    }
-  }
-
   const result = await pool.query('DELETE FROM users WHERE id = $1 OR arabpay_user_id = $1', [id]);
   return (result.rowCount ?? 0) > 0;
 }

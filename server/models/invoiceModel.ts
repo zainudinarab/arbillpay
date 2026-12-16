@@ -1,5 +1,4 @@
 import { pool } from '../config/db.js';
-import { getFirestore } from '../config/firebase.js';
 
 export function generateInvoiceNumber() {
   const dateStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
@@ -8,35 +7,6 @@ export function generateInvoiceNumber() {
 }
 
 export async function getInvoices(filters: { customer_id?: string; phone?: string; connection_type?: string; status?: string }) {
-  if (process.env.DB_DRIVER === 'firebase') {
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('invoices').get();
-      let list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      if (filters.customer_id) {
-        list = list.filter(i => String(i.customer_id) === String(filters.customer_id));
-      }
-      if (filters.phone) {
-        const cleanPhone = String(filters.phone).replace(/[^0-9]/g, '');
-        list = list.filter(i => (i.customer_phone && String(i.customer_phone).includes(cleanPhone)));
-      }
-      if (filters.connection_type) {
-        list = list.filter(i => String(i.connection_type) === String(filters.connection_type));
-      }
-      if (filters.status) {
-        list = list.filter(i => String(i.status) === String(filters.status));
-      }
-      list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return list;
-    }
-  }
-
-  try {
     let queryStr = `
       SELECT i.*, 
              c.name as customer_name_real, c.customer_code, c.phone_number as customer_phone_real, c.pppoe_username,
@@ -76,22 +46,6 @@ export async function getInvoices(filters: { customer_id?: string; phone?: strin
 
     const result = await pool.query(queryStr, params);
     return result.rows;
-  } catch (err: any) {
-    console.warn('[INVOICES] Postgres query failed, falling back to Cloud Firestore:', err.message);
-    const db = getFirestore();
-    if (db) {
-      const snap = await db.collection('invoices').get();
-      let list: any[] = [];
-      snap.forEach((doc: any) => {
-        if (doc.id !== '_init') {
-          list.push({ id: doc.id, ...doc.data() });
-        }
-      });
-      list.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return list;
-    }
-    throw err;
-  }
 }
 
 export async function runAutoBillingJob(daysBeforeDue: number = 5) {

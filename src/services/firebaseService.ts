@@ -1,5 +1,4 @@
-// Firebase Cloud Firestore Service (Disabled: Database 100% menggunakan PostgreSQL Backend API & ArabPay)
-import { db } from '../config/firebase';
+// Local/PostgreSQL API Service Adapter (Firebase removed; 100% PostgreSQL Backend API)
 import { getApiUrl } from '../config/api';
 
 // Helper: Convert waypoints [[lat, lng]] to friendly [{ lat, lng }] format
