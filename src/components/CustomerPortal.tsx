@@ -3111,9 +3111,11 @@ export default function CustomerPortal({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 text-white">
-              <Wifi className="w-5 h-5" />
-            </div>
+            <img
+              src="/img/arbill-navbar.svg"
+              alt={hotspotName}
+              className="h-9 w-auto object-contain shrink-0"
+            />
             <div>
               <h1 className={`font-bold text-lg tracking-wide leading-none ${
                 isLight ? 'text-slate-900' : 'bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent'

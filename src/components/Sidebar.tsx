@@ -192,9 +192,11 @@ export default function Sidebar({
         {/* Brand */}
         <div>
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl ${themeStyles.bg} flex items-center justify-center text-white shadow-md transition-all font-black text-sm shrink-0`}>
-              AP
-            </div>
+            <img
+              src="/img/arbill-icon.svg"
+              alt="Arbill"
+              className="w-10 h-10 object-contain shrink-0"
+            />
             <div>
               <span className="font-sans font-extrabold text-xl tracking-tight text-slate-800 block leading-none">Arbill</span>
               <span className="text-[9px] font-bold text-emerald-600 uppercase tracking-wider block mt-0.5">🔒 ArabPay SSO Locked</span>

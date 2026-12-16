@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120">
+  <defs>
+    <linearGradient id="navGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0052D4" />
+      <stop offset="55%" stop-color="#0099FF" />
+      <stop offset="100%" stop-color="#00E5FF" />
+    </linearGradient>
+  </defs>
+
+  
+  <g transform="translate(-25, -18) scale(0.34)">
+    <path d="M168 122 C216 82, 296 82, 344 122" fill="none" stroke="url(#navGrad)" stroke-width="24" stroke-linecap="round" />
+    <path d="M202 158 C232 134, 280 134, 310 158" fill="none" stroke="url(#navGrad)" stroke-width="24" stroke-linecap="round" />
+    <circle cx="256" cy="192" r="20" fill="url(#navGrad)" />
+    <path d="M222 214 L132 372 L182 372 L198 342" fill="none" stroke="url(#navGrad)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M290 214 L380 372 L330 372 L314 342" fill="none" stroke="url(#navGrad)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M214 252 H298 V378 C298 392, 288 402, 274 402 H228 C218 402, 214 394, 214 384 Z" fill="none" stroke="url(#navGrad)" stroke-width="20" stroke-linejoin="round" />
+    <path d="M214 382 H284 C294 382, 302 388, 302 396 C302 402, 294 404, 284 404 H228" fill="url(#navGrad)" />
+    <line x1="236" y1="284" x2="276" y2="284" stroke="url(#navGrad)" stroke-width="16" stroke-linecap="round" />
+    <line x1="236" y1="312" x2="264" y2="312" stroke="url(#navGrad)" stroke-width="16" stroke-linecap="round" />
+    <polyline points="244,344 256,356 278,334" fill="none" stroke="url(#navGrad)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  
+  <text x="125" y="84" font-family="&#39;Plus Jakarta Sans&#39;, &#39;Inter&#39;, &#39;Segoe UI&#39;, Arial, sans-serif" font-size="76" font-weight="800" letter-spacing="-2" fill="#0B192C">arbill</text>
+</svg>

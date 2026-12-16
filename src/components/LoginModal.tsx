@@ -114,7 +114,9 @@ export default function LoginModal({ onLoginSuccess, onClose, initialMode }: Log
             <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-white mb-3 shadow-lg border border-white/30 font-black text-xl backdrop-blur-md ${
               showEmergencyAdmin ? 'bg-indigo-600/40 text-indigo-300' : 'bg-white/20'
             }`}>
-              {showEmergencyAdmin ? '👑' : 'AP'}
+              {showEmergencyAdmin ? '👑' : (
+                <img src="/img/arbill-icon.svg" alt="Arbill" className="w-11 h-11 object-contain" />
+              )}
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 backdrop-blur-sm rounded-full text-[10px] font-bold tracking-wider uppercase mb-1 border border-white/20">
               <ShieldCheck size={12} />
