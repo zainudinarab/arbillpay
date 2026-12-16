@@ -94,7 +94,7 @@ export async function arabpayOAuth(req: Request, res: Response) {
     const rawName = jwtPayload?.name || 'zainudin arab';
     const rawEmail = jwtPayload?.email || 'ketua11@gmail.com';
     const rawPhone = jwtPayload?.phone_number || jwtPayload?.phone || '085746520724';
-    const rawUsername = jwtPayload?.username || 'arabpay_user';
+    const rawUsername = jwtPayload?.username || (rawEmail ? `${rawEmail.split('@')[0]}_${arabpayUserId.slice(-6)}` : `arabpay_${arabpayUserId}`);
 
     const ownerUserId = (process.env.ARABPAY_OWNER_USER_ID || '019f74af9fcdWDgDxM8g').trim();
     
@@ -107,16 +107,15 @@ export async function arabpayOAuth(req: Request, res: Response) {
     const cleanEmail = (rawEmail || '').toLowerCase().trim();
     const cleanPhone = (rawPhone || '').trim();
 
-    // 1. Cek apakah akun user sudah ada (berdasarkan arabpay_user_id, username, email, atau no HP)
+    // 1. Cek apakah akun user sudah ada (berdasarkan arabpay_user_id, email, atau no HP)
     const existingUser = await pool.query(
       `SELECT id, username, name, email, phone_number, role, arabpay_user_id 
        FROM users 
        WHERE (arabpay_user_id IS NOT NULL AND arabpay_user_id = $1)
-          OR (username IS NOT NULL AND LOWER(username) = $2)
-          OR (email IS NOT NULL AND LOWER(email) = $3)
-          OR (phone_number IS NOT NULL AND phone_number = $4)
-       ORDER BY created_at ASC LIMIT 1`,
-      [arabpayUserId, cleanUsername, cleanEmail, cleanPhone]
+          OR (email IS NOT NULL AND email != '' AND LOWER(email) = $2)
+          OR (phone_number IS NOT NULL AND phone_number != '' AND phone_number = $3 AND (arabpay_user_id IS NULL OR arabpay_user_id = '' OR arabpay_user_id = $1))
+       ORDER BY (CASE WHEN arabpay_user_id = $1 THEN 0 ELSE 1 END), created_at ASC LIMIT 1`,
+      [arabpayUserId, cleanEmail, cleanPhone]
     );
 
     let finalUser = null;
@@ -124,18 +123,19 @@ export async function arabpayOAuth(req: Request, res: Response) {
 
     // 2. Jika user SUDAH ADA: Cukup perbarui token ArabPay dan profilnya, jangan buat user baru!
     if (existingUser.rows.length > 0) {
-      finalUser = existingUser.rows[0];
-      await pool.query(
+      const updatedRes = await pool.query(
         `UPDATE users 
-         SET phone_number = COALESCE($1, phone_number),
-             arabpay_user_id = COALESCE($2, arabpay_user_id),
+         SET phone_number = COALESCE(NULLIF($1, ''), phone_number),
+             arabpay_user_id = COALESCE(NULLIF($2, ''), arabpay_user_id),
              arabpay_token = COALESCE($3, arabpay_token),
-             name = COALESCE($4, name),
-             email = COALESCE($5, email),
+             name = COALESCE(NULLIF($4, ''), name),
+             email = COALESCE(NULLIF($5, ''), email),
              role = CASE WHEN $2 = $6 OR id = $6 OR role = 'owner' THEN 'owner' ELSE role END
-         WHERE id = $7`,
-        [cleanPhone, arabpayUserId, jwtToken, rawName, cleanEmail, ownerUserId, finalUser.id]
+         WHERE id = $7
+         RETURNING id, username, name, email, phone_number, arabpay_user_id, role`,
+        [cleanPhone, arabpayUserId, jwtToken, rawName, cleanEmail, ownerUserId, existingUser.rows[0].id]
       );
+      finalUser = updatedRes.rows[0];
       if (arabpayUserId === ownerUserId || finalUser.id === ownerUserId || finalUser.role === 'owner') {
         finalUser.role = 'owner';
         // Aturan ketat: Owner hanya boleh 1! Demote seluruh user lain menjadi 'pelanggan'
