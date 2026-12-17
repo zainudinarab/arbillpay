@@ -42,7 +42,6 @@ import PendingSubmissionsPage from './components/PendingSubmissionsPage';
 // }
 import InvoiceList from './components/InvoiceList';
 import ClientList from './components/ClientList';
-import PaymentMethodsSettings from './components/PaymentMethodsSettings';
 import InvoiceForm from './components/InvoiceForm';
 import InvoiceDetails from './components/InvoiceDetails';
 import PaymentSimulator from './components/PaymentSimulator';
@@ -1071,17 +1070,6 @@ const safeFormatDate = (val: any): string => {
             profile={profile}
             t={t}
             setCurrentView={setCurrentView}
-            onLogout={handleLogout}
-          />
-        );
-      case 'gateways':
-        return (
-          <PaymentMethodsSettings
-            gateways={gateways}
-            onToggleGateway={handleToggleGateway}
-            onUpdateGatewayDetails={handleUpdateGatewayDetails}
-            profile={profile}
-            t={t}
             onLogout={handleLogout}
           />
         );

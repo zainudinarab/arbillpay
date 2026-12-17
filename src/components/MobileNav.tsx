@@ -32,7 +32,6 @@ export default function MobileNav({
     { id: 'invoices', label: t.invoices, icon: FileText, roles: ['owner', 'kasir', 'pelanggan'] },
     { id: 'analytics', label: t.analytics, icon: TrendingUp, roles: ['owner'] },
     { id: 'clients', label: t.clients, icon: Users, roles: ['owner'] },
-    { id: 'gateways', label: t.paymentMethodsShort || t.paymentMethods.split(' ')[0], icon: CreditCard, roles: ['owner'] },
     { id: 'settings', label: t.settings, icon: Settings, roles: ['owner'] }
   ];
 

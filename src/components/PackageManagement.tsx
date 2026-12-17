@@ -845,7 +845,7 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
                 icon={Calendar}
                 value={validityIso}
                 themeColor="blue"
-                allowMonth={type !== 'hotspot_voucher'}
+                allowMonth={true}
                 onChange={(val, valid) => {
                   setValidityIso(val);
                   setValidityValid(valid);
@@ -1211,7 +1211,7 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
                 icon={Calendar}
                 value={validityIso}
                 themeColor="indigo"
-                allowMonth={type !== 'hotspot_voucher'}
+                allowMonth={true}
                 onChange={(val, valid) => {
                   setValidityIso(val);
                   setValidityValid(valid);

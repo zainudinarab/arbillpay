@@ -143,7 +143,6 @@ export default function Sidebar({
         { id: 'financial-report', label: 'Laba Rugi & Keuntungan', icon: DollarSign, roles: ['owner'] },
         { id: 'expenses', label: 'Catatan Pengeluaran', icon: Receipt, roles: ['owner'] },
         { id: 'analytics', label: t.analytics, icon: TrendingUp, roles: ['owner'] },
-        { id: 'gateways', label: t.paymentMethods, icon: CreditCard, roles: ['owner'] },
       ]
     },
     {
