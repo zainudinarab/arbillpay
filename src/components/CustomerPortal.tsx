@@ -764,7 +764,9 @@ export default function CustomerPortal({
     try {
       const apiUrl = getApiUrl();
       const baseUrl = apiUrl ? `${apiUrl}/api/vouchers/available` : '/api/vouchers/available';
-      const endpoint = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+      const urlRouterId = getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router');
+      const routerQuery = urlRouterId ? `router_id=${encodeURIComponent(urlRouterId)}&` : '';
+      const endpoint = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${routerQuery}_t=${Date.now()}`;
       try {
         const res = await fetch(endpoint, { cache: 'no-store' });
         if (res.ok) {
@@ -1392,13 +1394,32 @@ export default function CustomerPortal({
 
       // 2. Jika paket voucher reguler sudah termuat di voucherGroups
       if (voucherGroups.length > 0) {
+        const targetRouterId = (getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router') || '').trim().toLowerCase();
+        const matchesRouter = (g: any) => {
+          if (!targetRouterId) return true;
+          return (
+            String(g.router_id || '').toLowerCase() === targetRouterId ||
+            String(g.router_name || '').toLowerCase() === targetRouterId ||
+            String(g.dns_name || '').toLowerCase() === targetRouterId
+          );
+        };
         let matchedPkg = null;
         if (targetPkgId) {
-          matchedPkg = voucherGroups.find((g: any) => 
-            String(g.package_id) === String(targetPkgId) || 
-            String(g.profile_id) === String(targetPkgId) || 
-            String(g.id) === String(targetPkgId)
-          );
+          matchedPkg =
+            (targetRouterId
+              ? voucherGroups.find((g: any) =>
+                  matchesRouter(g) && (
+                    String(g.package_id) === String(targetPkgId) ||
+                    String(g.profile_id) === String(targetPkgId) ||
+                    String(g.id) === String(targetPkgId)
+                  )
+                )
+              : null) ||
+            voucherGroups.find((g: any) =>
+              String(g.package_id) === String(targetPkgId) ||
+              String(g.profile_id) === String(targetPkgId) ||
+              String(g.id) === String(targetPkgId)
+            );
         }
         if (!matchedPkg && targetName) {
           const decodedName = decodeURIComponent(targetName).toLowerCase().trim();

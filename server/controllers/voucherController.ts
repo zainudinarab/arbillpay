@@ -1829,14 +1829,19 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
     let sourceProfileName = '';
     let uptimeLimit = '';
     let quotaMb = 0;
+    let sourceRouterId = '';
     let sourceRouterName = 'Server Lain';
+    let sourceRouterConnInfo: { ip_address: string; api_port?: number; username?: string; password?: string } | null = null;
+    let voucherRecordId: string | null = null;
+    let customerRecordId: string | null = null;
 
     const vRes = await pool.query(
-      `SELECT hv.id, hv.code, hv.password, hv.status, hv.expired_at,
+      `SELECT hv.id, hv.code, hv.password, hv.status, hv.expired_at, hv.router_id,
               rp.package_id, rp.name AS source_profile_name,
               COALESCE(p.uptime_limit, '') AS uptime_limit,
               COALESCE(p.quota_mb, 0)::int AS quota_mb,
-              COALESCE(sr.name, hv.router_id, 'Server Lain') AS source_router_name
+              COALESCE(sr.name, hv.router_id, 'Server Lain') AS source_router_name,
+              sr.ip_address AS sr_ip, sr.api_port AS sr_port, sr.username AS sr_user, sr.password AS sr_pass
        FROM hotspot_vouchers hv
        LEFT JOIN router_profiles rp ON hv.router_profile_id = rp.id
        LEFT JOIN packages p ON rp.package_id = p.id
@@ -1856,20 +1861,26 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
       if (vStatus !== 'active' && vStatus !== 'sold' && vStatus !== 'used') {
         return res.status(400).json({ success: false, message: `Status voucher tidak valid (${v.status}).` });
       }
+      voucherRecordId = v.id;
       accountUsername = v.code;
       accountPassword = v.password || v.code;
       packageId = v.package_id || null;
       sourceProfileName = v.source_profile_name || '';
       uptimeLimit = v.uptime_limit || '';
       quotaMb = Number(v.quota_mb || 0);
+      sourceRouterId = v.router_id || '';
       sourceRouterName = v.source_router_name || 'Server Lain';
+      if (v.sr_ip) {
+        sourceRouterConnInfo = { ip_address: v.sr_ip, api_port: v.sr_port, username: v.sr_user, password: v.sr_pass };
+      }
     } else {
       // Fallback: cek pelanggan hotspot aktif di tabel customers
       const cRes = await pool.query(
-        `SELECT c.id, c.pppoe_username, c.pppoe_password, c.status, c.expired_at,
+        `SELECT c.id, c.pppoe_username, c.pppoe_password, c.status, c.expired_at, c.router_id,
                 c.package_id, COALESCE(p.uptime_limit, '') AS uptime_limit,
                 COALESCE(p.quota_mb, 0)::int AS quota_mb,
-                COALESCE(sr.name, c.router_id, 'Server Lain') AS source_router_name
+                COALESCE(sr.name, c.router_id, 'Server Lain') AS source_router_name,
+                sr.ip_address AS sr_ip, sr.api_port AS sr_port, sr.username AS sr_user, sr.password AS sr_pass
          FROM customers c
          LEFT JOIN packages p ON c.package_id = p.id
          LEFT JOIN routers sr ON c.router_id = sr.id
@@ -1885,35 +1896,43 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
       if (c.status !== 'active' || (c.expired_at && new Date(c.expired_at).getTime() <= Date.now())) {
         return res.status(400).json({ success: false, message: 'Akun pelanggan tidak aktif atau sudah melewati masa berlaku.' });
       }
+      customerRecordId = c.id;
       accountUsername = c.pppoe_username;
       accountPassword = c.pppoe_password || c.pppoe_username;
       packageId = c.package_id || null;
       uptimeLimit = c.uptime_limit || '';
       quotaMb = Number(c.quota_mb || 0);
+      sourceRouterId = c.router_id || '';
       sourceRouterName = c.source_router_name || 'Server Lain';
+      if (c.sr_ip) {
+        sourceRouterConnInfo = { ip_address: c.sr_ip, api_port: c.sr_port, username: c.sr_user, password: c.sr_pass };
+      }
     }
 
     // 3. Validasi dukungan profil langsung dari database Arbill (router_profiles) SEBELUM konek ke MikroTik
+    let targetProfileId = '';
     let targetProfileName = '';
     if (packageId) {
       const profMatch = await pool.query(
-        `SELECT name FROM router_profiles
+        `SELECT id, name FROM router_profiles
          WHERE router_id = $1 AND package_id = $2 AND type = 'hotspot' AND COALESCE(is_active, true) = true
          LIMIT 1`,
         [targetRouter.id, packageId]
       );
       if (profMatch.rows.length > 0) {
+        targetProfileId = profMatch.rows[0].id;
         targetProfileName = profMatch.rows[0].name;
       }
     }
     if (!targetProfileName && sourceProfileName) {
       const sameNameMatch = await pool.query(
-        `SELECT name FROM router_profiles
+        `SELECT id, name FROM router_profiles
          WHERE router_id = $1 AND LOWER(name) = LOWER($2) AND type = 'hotspot' AND COALESCE(is_active, true) = true
          LIMIT 1`,
         [targetRouter.id, sourceProfileName]
       );
       if (sameNameMatch.rows.length > 0) {
+        targetProfileId = sameNameMatch.rows[0].id;
         targetProfileName = sameNameMatch.rows[0].name;
       }
     }
@@ -1954,6 +1973,64 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
     const existing = Array.isArray(existingUsers) && existingUsers.length > 0 ? existingUsers[0] : null;
     const alreadyExists = Boolean(existing);
 
+    // 4b. Jika pindah dari router lain, putuskan sesi aktif & HAPUS user di router sebelumnya + hitung sisa uptime
+    let usedSecondsOnOldRouter = 0;
+    if (sourceRouterId && sourceRouterId !== targetRouter.id && sourceRouterConnInfo?.ip_address) {
+      let oldConn: any = null;
+      try {
+        oldConn = new RouterOSAPI({
+          host: sourceRouterConnInfo.ip_address,
+          port: sourceRouterConnInfo.api_port || 8728,
+          user: sourceRouterConnInfo.username || 'admin',
+          password: sourceRouterConnInfo.password || '',
+          timeout: 6
+        });
+        await oldConn.connect();
+
+        const oldActives = await oldConn.write('/ip/hotspot/active/print', [`?user=${accountUsername}`]);
+        if (Array.isArray(oldActives)) {
+          for (const act of oldActives) {
+            if (act['.id']) {
+              await oldConn.write('/ip/hotspot/active/remove', [`=.id=${act['.id']}`]);
+            }
+          }
+        }
+
+        const oldUsers = await oldConn.write('/ip/hotspot/user/print', [`?name=${accountUsername}`]);
+        if (Array.isArray(oldUsers) && oldUsers.length > 0) {
+          for (const ou of oldUsers) {
+            if (ou.uptime) {
+              usedSecondsOnOldRouter += parseMikrotikUptimeToSeconds(String(ou.uptime));
+            }
+            if (ou['.id']) {
+              await oldConn.write('/ip/hotspot/user/remove', [`=.id=${ou['.id']}`]);
+            }
+          }
+        }
+      } catch (oldErr: any) {
+        console.warn(`[roamingLoginVoucher] Gagal hapus/kick di router lama (${sourceRouterName}):`, oldErr?.message);
+      } finally {
+        if (oldConn) {
+          try { oldConn.close(); } catch (_) {}
+        }
+      }
+    }
+
+    let finalLimitUptime = uptimeLimit ? isoToMikrotikTime(uptimeLimit) : '';
+    if (finalLimitUptime && usedSecondsOnOldRouter > 0) {
+      const totalAllowedSec = parseMikrotikUptimeToSeconds(finalLimitUptime);
+      if (totalAllowedSec > 0) {
+        const remainingSec = totalAllowedSec - usedSecondsOnOldRouter;
+        if (remainingSec <= 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Sisa waktu pemakaian voucher di router sebelumnya sudah habis.'
+          });
+        }
+        finalLimitUptime = `${remainingSec}s`;
+      }
+    }
+
     if (!existing) {
       const viaLabel = cleanIdentity || targetRouter.name;
       const srvLabel = cleanServerName ? ` [${cleanServerName}]` : '';
@@ -1963,9 +2040,8 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
         `=profile=${targetProfileName}`,
         `=comment=Roaming dari ${sourceRouterName} via ${viaLabel}${srvLabel}`
       ];
-      if (uptimeLimit) {
-        const formattedUptime = isoToMikrotikTime(uptimeLimit);
-        if (formattedUptime) addParams.push(`=limit-uptime=${formattedUptime}`);
+      if (finalLimitUptime) {
+        addParams.push(`=limit-uptime=${finalLimitUptime}`);
       }
       if (quotaMb > 0) {
         const bytesTotal = BigInt(quotaMb) * 1024n * 1024n;
@@ -1977,6 +2053,21 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
         `=.id=${existing['.id']}`,
         `=disabled=no`
       ]);
+    }
+
+    // 5. Pindahkan kepemilikan router aktif di database Arbill ke targetRouter
+    if (sourceRouterId !== targetRouter.id) {
+      if (voucherRecordId) {
+        await pool.query(
+          `UPDATE hotspot_vouchers SET router_id = $1, router_profile_id = COALESCE(NULLIF($2, ''), router_profile_id), is_synced = true, last_synced_at = NOW() WHERE id = $3`,
+          [targetRouter.id, targetProfileId, voucherRecordId]
+        );
+      } else if (customerRecordId) {
+        await pool.query(
+          `UPDATE customers SET router_id = $1 WHERE id = $2`,
+          [targetRouter.id, customerRecordId]
+        );
+      }
     }
 
     return res.json({
