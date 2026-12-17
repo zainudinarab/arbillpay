@@ -109,20 +109,11 @@ export default function App() {
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
 
-  const [clients, setClients] = useState<Client[]>(() => {
-    const local = localStorage.getItem('billava_clients');
-    return local ? JSON.parse(local) : defaultClients;
-  });
+  const [clients, setClients] = useState<Client[]>(defaultClients);
 
-  const [gateways, setGateways] = useState<PaymentGateway[]>(() => {
-    const local = localStorage.getItem('billava_gateways');
-    return local ? JSON.parse(local) : defaultGateways;
-  });
+  const [gateways, setGateways] = useState<PaymentGateway[]>(defaultGateways);
 
-  const [profile, setProfile] = useState<BusinessProfile>(() => {
-    const local = localStorage.getItem('billava_profile');
-    return local ? JSON.parse(local) : defaultBusinessProfile;
-  });
+  const [profile, setProfile] = useState<BusinessProfile>(defaultBusinessProfile);
 
   const [currentView, setCurrentView] = useState<string>(() => {
     const rawHash = window.location.hash.replace('#/', '').replace('#', '');
@@ -812,7 +803,12 @@ const safeFormatDate = (val: any): string => {
       'my_member_registrations',
       'purchased_vouchers_history',
       'arabpay_client_secret',
-      'arbill_user_session'
+      'arbill_user_session',
+      'arbill_purchased_vouchers',
+      'billava_invoices',
+      'billava_clients',
+      'billava_gateways',
+      'billava_profile'
     ];
     userKeysToRemove.forEach(k => localStorage.removeItem(k));
     sessionStorage.clear();
@@ -821,22 +817,12 @@ const safeFormatDate = (val: any): string => {
     setCurrentView('overview');
   };
 
-  // Sync to Local Storage
+  // Bersihkan sisa key lama billava_* di localStorage
   useEffect(() => {
-    localStorage.setItem('billava_invoices', JSON.stringify(invoices));
-  }, [invoices]);
-
-  useEffect(() => {
-    localStorage.setItem('billava_clients', JSON.stringify(clients));
-  }, [clients]);
-
-  useEffect(() => {
-    localStorage.setItem('billava_gateways', JSON.stringify(gateways));
-  }, [gateways]);
-
-  useEffect(() => {
-    localStorage.setItem('billava_profile', JSON.stringify(profile));
-  }, [profile]);
+    ['billava_invoices', 'billava_clients', 'billava_gateways', 'billava_profile'].forEach((k) => {
+      localStorage.removeItem(k);
+    });
+  }, []);
 
   // --- DEEP-LINK / CHECKOUT VIEW DETECTION ---
   const [checkoutInvoice, setCheckoutInvoice] = useState<Invoice | null>(null);
