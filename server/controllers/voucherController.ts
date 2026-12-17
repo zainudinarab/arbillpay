@@ -1866,7 +1866,7 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
     } else {
       // Fallback: cek pelanggan hotspot aktif di tabel customers
       const cRes = await pool.query(
-        `SELECT c.id, c.pppoe_username, c.pppoe_password, c.status, c.active_until,
+        `SELECT c.id, c.pppoe_username, c.pppoe_password, c.status, c.expired_at,
                 c.package_id, COALESCE(p.uptime_limit, '') AS uptime_limit,
                 COALESCE(p.quota_mb, 0)::int AS quota_mb,
                 COALESCE(sr.name, c.router_id, 'Server Lain') AS source_router_name
@@ -1882,7 +1882,7 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
         return res.status(404).json({ success: false, message: `Kode/Username "${rawCode}" tidak ditemukan di database Arbill.` });
       }
       const c = cRes.rows[0];
-      if (c.status !== 'active' || (c.active_until && new Date(c.active_until).getTime() <= Date.now())) {
+      if (c.status !== 'active' || (c.expired_at && new Date(c.expired_at).getTime() <= Date.now())) {
         return res.status(400).json({ success: false, message: 'Akun pelanggan tidak aktif atau sudah melewati masa berlaku.' });
       }
       accountUsername = c.pppoe_username;
