@@ -1,7 +1,10 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db.js';
 import { getInvoices, generateInvoiceNumber, runAutoBillingJob } from '../models/invoiceModel.js';
-import { createArabPayPaymentOrder } from '../services/arabpayService.js';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { createArabPayPaymentOrder, confirmManualCheckoutOnArabPay } from '../services/arabpayService.js';
 import { autoUnisolirCustomerOnMikrotik } from '../services/mikrotikService.js';
 import { sendInvoicePaymentLinkWA } from '../services/whatsappService.js';
 import { addIsoDuration } from '../utils/duration.js';
@@ -304,10 +307,10 @@ export async function createArabPayInvoiceOrder(req: Request, res: Response) {
 }
 
 export async function handleArabPayCallback(req: Request, res: Response) {
-  const { external_id, invoice_number, status, payment_method, paid_at } = req.body;
+  const { external_id, invoice_number, reference_id, status, payment_method, paid_at } = req.body;
 
   try {
-    const targetId = external_id || invoice_number;
+    const targetId = external_id || invoice_number || reference_id;
     if (!targetId) {
       return res.status(400).json({ success: false, message: 'ID transaksi atau nomor tagihan tidak valid.' });
     }
@@ -713,6 +716,208 @@ export async function getIncomeReport(req: Request, res: Response) {
   } catch (err: any) {
     console.error('Error in getIncomeReport:', err.message);
     res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+async function ensureManualProofColumns() {
+  try {
+    await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS manual_proof_url TEXT`);
+    await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS manual_account_id VARCHAR(100)`);
+    await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS arabpay_checkout_id VARCHAR(100)`);
+  } catch (_) {}
+}
+
+/**
+ * POST /api/invoices/manual-proof
+ * Pelanggan mengunggah bukti transfer manual ke server Arbill (tidak disimpan di AraPay).
+ */
+export async function submitManualProof(req: Request, res: Response) {
+  const {
+    invoice_id,
+    invoice_number,
+    checkout_id,
+    manual_account_id,
+    bank_name,
+    account_number,
+    account_holder,
+    amount,
+    customer_id,
+    user_id,
+    customer_name,
+    customer_phone,
+    package_name,
+    proof_base64,
+    note,
+  } = req.body;
+
+  if (!proof_base64) {
+    return res.status(400).json({ success: false, message: 'Gambar bukti transfer wajib diunggah.' });
+  }
+
+  try {
+    await ensureManualProofColumns();
+
+    // Simpan file bukti transfer ke public/uploads/proofs/ di server Arbill
+    const proofsDir = path.join(process.cwd(), 'public', 'uploads', 'proofs');
+    fs.mkdirSync(proofsDir, { recursive: true });
+
+    let ext = 'png';
+    let base64Data = String(proof_base64);
+    const match = base64Data.match(/^data:image\/(\w+);base64,(.+)$/);
+    if (match) {
+      ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+      base64Data = match[2];
+    }
+    const safeFileName = `proof_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(proofsDir, safeFileName), Buffer.from(base64Data, 'base64'));
+    const proofUrl = `/uploads/proofs/${safeFileName}`;
+
+    const payMethodLabel = `Transfer Manual (${bank_name || 'Bank'} - ${account_number || ''})`.trim();
+    const targetInvKey = invoice_id || invoice_number;
+
+    let savedInvoice: any = null;
+    if (targetInvKey) {
+      const existing = await pool.query('SELECT * FROM invoices WHERE id = $1 OR invoice_number = $1 LIMIT 1', [targetInvKey]);
+      if (existing.rows.length > 0) {
+        const up = await pool.query(`
+          UPDATE invoices
+          SET status = 'pending_verification',
+              payment_method = $1,
+              manual_proof_url = $2,
+              manual_account_id = $3,
+              arabpay_checkout_id = COALESCE(NULLIF($4, ''), arabpay_checkout_id),
+              notes = COALESCE(NULLIF($5, ''), notes),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $6
+          RETURNING *
+        `, [payMethodLabel, proofUrl, manual_account_id || '', checkout_id || '', note || '', existing.rows[0].id]);
+        savedInvoice = up.rows[0];
+      }
+    }
+
+    if (!savedInvoice) {
+      const newId = invoice_id || crypto.randomUUID();
+      const invNum = invoice_number || generateInvoiceNumber();
+      const ins = await pool.query(`
+        INSERT INTO invoices (
+          id, invoice_number, customer_id, user_id, customer_name, customer_phone,
+          connection_type, package_name, amount, total_amount, status,
+          issue_date, due_date, payment_method, notes,
+          manual_proof_url, manual_account_id, arabpay_checkout_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, 'hotspot_voucher', $7, $8, $8, 'pending_verification', CURRENT_DATE, CURRENT_DATE, $9, $10, $11, $12, $13)
+        RETURNING *
+      `, [
+        newId,
+        invNum,
+        customer_id || null,
+        user_id || null,
+        customer_name || 'Pelanggan Arbill',
+        customer_phone || '',
+        package_name || 'Pembayaran Layanan',
+        Number(amount) || 0,
+        payMethodLabel,
+        note || `Transfer ke ${bank_name || ''} ${account_number || ''} a.n. ${account_holder || ''}`.trim(),
+        proofUrl,
+        manual_account_id || '',
+        checkout_id || '',
+      ]);
+      savedInvoice = ins.rows[0];
+    }
+
+    return res.json({
+      success: true,
+      proof_url: proofUrl,
+      invoice: savedInvoice,
+      message: 'Bukti transfer berhasil diunggah ke Arbill! Menunggu konfirmasi pemilik.',
+    });
+  } catch (err: any) {
+    console.error('[SUBMIT MANUAL PROOF ERROR]:', err);
+    return res.status(500).json({ success: false, message: err.message || 'Gagal menyimpan bukti transfer' });
+  }
+}
+
+/**
+ * POST /api/invoices/:id/confirm-manual
+ * Pemilik RT/RW mengonfirmasi pembayaran manual di halaman Arbill ->
+ * Arbill menghubungi AraPay (/api/v1/checkout/confirm-manual) untuk potong fee layanan & memicu webhook lunas.
+ */
+export async function confirmManualInvoice(req: Request, res: Response) {
+  const { id } = req.params;
+  const { note } = req.body || {};
+
+  try {
+    await ensureManualProofColumns();
+    const invRes = await pool.query('SELECT * FROM invoices WHERE id = $1 OR invoice_number = $1 LIMIT 1', [id]);
+    if (invRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Tagihan tidak ditemukan.' });
+    }
+    const inv = invRes.rows[0];
+    if (inv.status === 'paid') {
+      return res.json({ success: true, message: `Tagihan ${inv.invoice_number} sudah lunas.` });
+    }
+
+    // Hubungi AraPay untuk verifikasi saldo deposit merchant, potong biaya layanan, dan trigger webhook
+    const arabpayRes = await confirmManualCheckoutOnArabPay({
+      checkout_id: inv.arabpay_checkout_id || '',
+      reference_id: inv.invoice_number,
+      manual_account_id: inv.manual_account_id || '',
+      note: note || `Konfirmasi manual invoice ${inv.invoice_number}`,
+    });
+
+    if (!arabpayRes.success) {
+      return res.status(400).json({
+        success: false,
+        message: arabpayRes.message || 'Konfirmasi ditolak oleh AraPay.',
+      });
+    }
+
+    // Update invoice status ke paid & aktifkan layanan pelanggan jika terhubung
+    await pool.query(`
+      UPDATE invoices
+      SET status = 'paid',
+          paid_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+    `, [inv.id]);
+
+    if (inv.customer_id) {
+      const custRes = await pool.query(`
+        SELECT c.*, p.validity_iso, p.grace_period_iso
+        FROM customers c
+        LEFT JOIN packages p ON c.package_id = p.id
+        WHERE c.id = $1
+      `, [inv.customer_id]);
+
+      if (custRes.rows.length > 0) {
+        const c = custRes.rows[0];
+        const baseDate = (c.expired_at && new Date(c.expired_at) > new Date())
+          ? new Date(c.expired_at)
+          : new Date();
+        const newExpDate = addIsoDuration(baseDate, c.validity_iso || 'P1M', 30);
+        const newGraceDate = addIsoDuration(newExpDate, c.grace_period_iso || 'P5D', 5);
+
+        await pool.query(`
+          UPDATE customers
+          SET expired_at = $1, grace_until = $2, status = 'active'
+          WHERE id = $3
+        `, [newExpDate.toISOString().split('T')[0], newGraceDate.toISOString().split('T')[0], c.id]);
+
+        autoUnisolirCustomerOnMikrotik(c.id).catch((unisolirErr) => {
+          console.warn('[AUTO UNISOLIR MANUAL CONFIRM ERROR]', unisolirErr?.message || unisolirErr);
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      fee_deducted: arabpayRes.fee_deducted ?? 0,
+      webhook_triggered: arabpayRes.webhook_triggered ?? false,
+      message: `Pembayaran ${inv.invoice_number} dikonfirmasi lunas! Biaya layanan AraPay: Rp ${(arabpayRes.fee_deducted ?? 0).toLocaleString('id-ID')}.`,
+    });
+  } catch (err: any) {
+    console.error('[CONFIRM MANUAL INVOICE ERROR]:', err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 }
 

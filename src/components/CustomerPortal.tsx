@@ -269,9 +269,16 @@ export default function CustomerPortal({
   const [paymentStep, setPaymentStep] = useState<'confirm' | 'pin' | 'processing' | 'success' | 'error' | 'pending_payment'>('confirm');
   const [pinCode, setPinCode] = useState('');
   const [pinError, setPinError] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'balance' | 'direct'>('balance');
+  const [paymentMethod, setPaymentMethod] = useState<'balance' | 'direct' | 'manual'>('balance');
   const [checkoutId, setCheckoutId] = useState('');
   const [directCheckoutInfo, setDirectCheckoutInfo] = useState<any>(null);
+  const [manualAccounts, setManualAccounts] = useState<any[]>([]);
+  const [selectedManualAccount, setSelectedManualAccount] = useState<any>(null);
+  const [manualProofBase64, setManualProofBase64] = useState('');
+  const [manualProofName, setManualProofName] = useState('');
+  const [manualNote, setManualNote] = useState('');
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+  const [manualSuccessMsg, setManualSuccessMsg] = useState('');
   const [voucherResult, setVoucherResult] = useState<{ code: string; password: string; invoice: string; hotspot_ip?: string; dns_name?: string } | null>(null);
   const [guestPhone, setGuestPhone] = useState('');
   const [guestName, setGuestName] = useState('');
@@ -1098,6 +1105,20 @@ export default function CustomerPortal({
               });
             }
           }
+
+          // 3. Manual Merchant Bank Accounts
+          if (Array.isArray(data.manual_accounts)) {
+            const activeManual = data.manual_accounts.filter((m: any) => m.is_active !== false);
+            setManualAccounts(activeManual);
+            if (activeManual.length > 0) {
+              setSelectedManualAccount((prev: any) => {
+                const found = activeManual.find((m: any) => m.id === prev?.id);
+                return found || activeManual[0];
+              });
+            } else {
+              setSelectedManualAccount(null);
+            }
+          }
           // 3. User Balance
           if (data.user_balance !== undefined && data.user_balance !== null && currentUser) {
             onLoginSuccess({
@@ -1163,6 +1184,10 @@ export default function CustomerPortal({
     setPaymentStep('confirm');
     setPinCode('');
     setPinError('');
+    setManualProofBase64('');
+    setManualProofName('');
+    setManualNote('');
+    setManualSuccessMsg('');
     // Jika sudah login ArabPay, default bayar pakai Saldo; jika belum login (tamu WiFi), default Bayar Langsung (QRIS / VA)
     setPaymentMethod(currentUser ? 'balance' : 'direct');
     fetchCheckoutInit();
@@ -1187,6 +1212,10 @@ export default function CustomerPortal({
     setPaymentStep('confirm');
     setPinCode('');
     setPinError('');
+    setManualProofBase64('');
+    setManualProofName('');
+    setManualNote('');
+    setManualSuccessMsg('');
     setPaymentMethod('balance');
     fetchCheckoutInit();
     setShowPaymentModal(true);
@@ -1436,12 +1465,31 @@ export default function CustomerPortal({
       }
     }
 
+    if (paymentMethod === 'manual') {
+      if (!selectedManualAccount) {
+        alert('⚠️ Silakan pilih rekening tujuan transfer.');
+        return;
+      }
+      if (!manualProofBase64) {
+        alert('⚠️ Silakan unggah foto/screenshot bukti transfer terlebih dahulu.');
+        return;
+      }
+      if (!currentUser) {
+        const cleanPhone = guestPhone.replace(/\D/g, '');
+        if (!cleanPhone || cleanPhone.length < 9) {
+          alert('⚠️ Silakan masukkan nomor WhatsApp yang valid agar admin dapat mengonfirmasi pesanan Anda.');
+          return;
+        }
+      }
+    }
+
     // Step 1: Create S2S Checkout di ArabPay (persis arbiljs handleConfirmPayment)
     setPaymentStep('processing');
     setPinError('');
+    if (paymentMethod === 'manual') setManualSubmitting(true);
 
     try {
-      const invoiceCode = 'VCH-' + Date.now().toString(36).toUpperCase();
+      const invoiceCode = selectedPackage?.invoice_number || ('VCH-' + Date.now().toString(36).toUpperCase());
       const price = Number(selectedPackage?.price || 0);
       const buyerPhone = currentUser?.phone_number || guestPhone || '081234567890';
       const buyerName = currentUser?.name || guestName || `Pelanggan WiFi (${buyerPhone.slice(-4)})`;
@@ -1452,14 +1500,16 @@ export default function CustomerPortal({
         body: JSON.stringify({
           amount: price,
           reference_id: invoiceCode,
-          payment_method: paymentMethod === 'direct' ? 'arabpay_direct' : 'arabpay',
-          payment_channel: (paymentMethod === 'direct' && selectedChannel) ? (selectedChannel.id || selectedChannel.code) : null,
+          payment_method: paymentMethod === 'direct' ? 'arabpay_direct' : paymentMethod === 'manual' ? 'manual_transfer' : 'arabpay',
+          payment_channel: (paymentMethod === 'direct' && selectedChannel)
+            ? (selectedChannel.id || selectedChannel.code)
+            : (paymentMethod === 'manual' && selectedManualAccount ? selectedManualAccount.bank_name : null),
           customer_name: buyerName,
           customer_email: currentUser?.email || 'user@hotspot.local',
           customer_phone: buyerPhone,
           order_items: [{
             sku: selectedPackage.profile_id || selectedPackage.id,
-            name: 'Voucher WiFi ' + (selectedPackage.package_name || selectedPackage.name),
+            name: (selectedPackage.is_invoice ? 'Tagihan ' : 'Voucher WiFi ') + (selectedPackage.package_name || selectedPackage.name),
             price: price,
             quantity: 1
           }]
@@ -1475,12 +1525,47 @@ export default function CustomerPortal({
 
       if (checkoutData.error && !checkoutData.success && !checkoutData.id) {
         setPinError(checkoutData.error || checkoutData.message || 'Gagal membuat checkout.');
+        setManualSubmitting(false);
         setPaymentStep('confirm');
         return;
       }
 
       const realCheckoutId = checkoutData.id || checkoutData.checkout_id || invoiceCode;
       setCheckoutId(realCheckoutId);
+
+      if (paymentMethod === 'manual') {
+        const proofRes = await fetch(`${apiUrl}/api/invoices/manual-proof`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            invoice_id: selectedPackage?.invoice_id || undefined,
+            invoice_number: invoiceCode,
+            checkout_id: realCheckoutId,
+            manual_account_id: selectedManualAccount.id,
+            bank_name: selectedManualAccount.bank_name,
+            account_number: selectedManualAccount.account_number,
+            account_holder: selectedManualAccount.account_holder,
+            amount: price,
+            customer_id: currentUser?.id,
+            user_id: currentUser?.id,
+            customer_name: buyerName,
+            customer_phone: buyerPhone,
+            package_name: selectedPackage?.package_name || selectedPackage?.name || 'Tagihan Internet',
+            proof_base64: manualProofBase64,
+            note: manualNote,
+          }),
+        });
+        const proofData = await proofRes.json();
+        setManualSubmitting(false);
+        if (!proofRes.ok || !proofData.success) {
+          setPinError(proofData.message || 'Gagal mengirim bukti transfer.');
+          setPaymentStep('confirm');
+          return;
+        }
+        setManualSuccessMsg(proofData.message || 'Bukti transfer berhasil dikirim! Menunggu konfirmasi pemilik.');
+        setPaymentStep('confirm');
+        return;
+      }
 
       if (paymentMethod === 'direct') {
         // PERBAIKAN: Direct payment (QRIS / VA) -> Tampilkan kode bayar / QRIS, TUNGGU SAMPAI LUNAS
@@ -5156,37 +5241,169 @@ export default function CustomerPortal({
                           )}
                         </div>
                       </div>
+
+                      {/* Option 3: Transfer Manual ke Rekening Pemilik */}
+                      {manualAccounts.length > 0 && (
+                        <div
+                          onClick={() => setPaymentMethod('manual')}
+                          className={`relative p-4 rounded-2xl border transition duration-200 cursor-pointer flex items-start gap-3.5 ${paymentMethod === 'manual'
+                              ? 'bg-emerald-950/30 border-emerald-500/90 shadow-lg ring-1 ring-emerald-500/50'
+                              : 'bg-slate-950 border-slate-800 hover:border-slate-700/80'
+                            }`}
+                        >
+                          <div className="pt-0.5">
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition duration-200 ${paymentMethod === 'manual' ? 'border-emerald-500' : 'border-slate-700'}`}>
+                              {paymentMethod === 'manual' && <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />}
+                            </div>
+                          </div>
+
+                          <div className="flex-grow space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-extrabold text-slate-100 flex items-center gap-1.5">
+                                🏦 Transfer Manual ke Rekening Pemilik
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                Verifikasi Admin
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                              Transfer langsung ke rekening bank/e-wallet pemilik lalu unggah bukti transfer di sini.
+                            </p>
+
+                            {paymentMethod === 'manual' && (
+                              <div className="pt-2 border-t border-slate-800/80 space-y-3" onClick={(e) => e.stopPropagation()}>
+                                {!currentUser && (
+                                  <div className="p-3 bg-slate-900/90 border border-emerald-500/30 rounded-xl space-y-1.5">
+                                    <label className="block text-[11px] font-bold text-slate-200 flex items-center justify-between">
+                                      <span>📱 Nomor WhatsApp</span>
+                                      <span className="text-[10px] text-rose-400 font-bold">*Wajib</span>
+                                    </label>
+                                    <input
+                                      type="tel"
+                                      value={guestPhone}
+                                      onChange={(e) => setGuestPhone(e.target.value)}
+                                      placeholder="Contoh: 081234567890"
+                                      className="w-full bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                                    />
+                                  </div>
+                                )}
+
+                                <div className="space-y-1.5">
+                                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pilih Rekening Tujuan:</p>
+                                  <div className="space-y-2">
+                                    {manualAccounts.map((acc: any) => (
+                                      <div
+                                        key={acc.id}
+                                        onClick={() => setSelectedManualAccount(acc)}
+                                        className={`p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${selectedManualAccount?.id === acc.id
+                                            ? 'bg-emerald-600/10 border-emerald-500 text-white'
+                                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                                          }`}
+                                      >
+                                        <div>
+                                          <p className="text-xs font-extrabold text-emerald-300">{acc.bank_name}</p>
+                                          <p className="text-sm font-mono font-bold text-white tracking-wide">{acc.account_number}</p>
+                                          <p className="text-[11px] text-slate-400">a.n. {acc.account_holder}</p>
+                                        </div>
+                                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${selectedManualAccount?.id === acc.id ? 'border-emerald-500' : 'border-slate-700'}`}>
+                                          {selectedManualAccount?.id === acc.id && <div className="w-2 h-2 rounded-full bg-emerald-500" />}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <label className="block text-[11px] font-bold text-slate-200">
+                                    Upload Bukti Transfer (JPG/PNG) <span className="text-rose-400">*</span>
+                                  </label>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      setManualProofName(file.name);
+                                      const reader = new FileReader();
+                                      reader.onload = () => {
+                                        if (typeof reader.result === 'string') {
+                                          setManualProofBase64(reader.result);
+                                        }
+                                      };
+                                      reader.readAsDataURL(file);
+                                    }}
+                                    className="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-500/20 file:text-emerald-300 hover:file:bg-emerald-500/30 cursor-pointer bg-slate-900 border border-slate-800 rounded-xl p-1.5"
+                                  />
+                                  {manualProofName && (
+                                    <p className="text-[11px] text-emerald-400 font-semibold">✓ File dipilih: {manualProofName}</p>
+                                  )}
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="block text-[11px] font-bold text-slate-300">Catatan (Opsional)</label>
+                                  <input
+                                    type="text"
+                                    value={manualNote}
+                                    onChange={(e) => setManualNote(e.target.value)}
+                                    placeholder="Contoh: Transfer dari rekening a.n. Budi"
+                                    className="w-full bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
+                  {manualSuccessMsg && (
+                    <div className="p-3.5 bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-xl text-xs font-bold space-y-2">
+                      <p>{manualSuccessMsg}</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowPaymentModal(false)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-xs hover:bg-emerald-400"
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  )}
+
                   {/* Primary Action Button — dynamic text based on method */}
-                  <button
-                    type="button"
-                    onClick={handleProceedPayment}
-                    disabled={paymentMethod === 'direct' && !selectedChannel}
-                    className="w-full py-3.5 rounded-xl font-extrabold text-sm transition-all bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] mt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Lock className="w-4 h-4" />
-                    {(() => {
-                      const itemPrice = Number(selectedPackage.price || 0);
-                      let feeAmount = 0;
+                  {!manualSuccessMsg && (
+                    <button
+                      type="button"
+                      onClick={handleProceedPayment}
+                      disabled={(paymentMethod === 'direct' && !selectedChannel) || (paymentMethod === 'manual' && (!selectedManualAccount || !manualProofBase64 || manualSubmitting))}
+                      className="w-full py-3.5 rounded-xl font-extrabold text-sm transition-all bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] mt-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Lock className="w-4 h-4" />
+                      {(() => {
+                        const itemPrice = Number(selectedPackage.price || 0);
+                        let feeAmount = 0;
 
-                      if (paymentMethod === 'balance') {
-                        feeAmount = arabpayServiceFee;
-                      } else if (paymentMethod === 'direct' && selectedChannel) {
-                        feeAmount = calculateChannelFee(selectedChannel, itemPrice);
-                      }
+                        if (paymentMethod === 'balance') {
+                          feeAmount = arabpayServiceFee;
+                        } else if (paymentMethod === 'direct' && selectedChannel) {
+                          feeAmount = calculateChannelFee(selectedChannel, itemPrice);
+                        }
 
-                      const totalPrice = itemPrice + feeAmount;
+                        const totalPrice = itemPrice + feeAmount;
 
-                      return paymentMethod === 'balance' ? (
-                        <span>Lanjut Bayar — {formatRupiah(totalPrice)}</span>
-                      ) : (
-                        <span>Bayar Gateway — {formatRupiah(totalPrice)}</span>
-                      );
-                    })()}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                        if (paymentMethod === 'manual') {
+                          return <span>{manualSubmitting ? 'Mengirim Bukti...' : `Kirim Bukti Transfer — ${formatRupiah(totalPrice)}`}</span>;
+                        }
+
+                        return paymentMethod === 'balance' ? (
+                          <span>Lanjut Bayar — {formatRupiah(totalPrice)}</span>
+                        ) : (
+                          <span>Bayar Gateway — {formatRupiah(totalPrice)}</span>
+                        );
+                      })()}
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </>
             )}

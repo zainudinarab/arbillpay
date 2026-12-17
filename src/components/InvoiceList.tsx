@@ -53,6 +53,38 @@ export default function InvoiceList({
   userRole
 }: InvoiceListProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  const handleConfirmManualPayment = async (e: React.MouseEvent, inv: Invoice) => {
+    e.stopPropagation();
+    const ok = window.confirm(
+      `Konfirmasi pembayaran manual untuk tagihan ${inv.invoiceNumber} (${formatCurrency(inv.total, profile.currency)})?\n\nSistem akan menghubungi AraPay untuk memotong biaya layanan platform dan memicu webhook lunas.`
+    );
+    if (!ok) return;
+
+    setConfirmingId(inv.id);
+    try {
+      const res = await fetch(`${getApiUrl()}/api/invoices/${inv.id}/confirm-manual`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: 'Dikonfirmasi oleh pemilik via Arbill' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(`Gagal konfirmasi: ${data.message || 'Terjadi kesalahan'}`);
+        return;
+      }
+      alert(
+        `${data.message || 'Pembayaran berhasil dikonfirmasi!'}` +
+          (data.fee_deducted ? `\nBiaya layanan AraPay: Rp ${Number(data.fee_deducted).toLocaleString('id-ID')}` : '')
+      );
+      window.location.reload();
+    } catch (err: any) {
+      alert(`Gagal menghubungi server: ${err?.message || 'Network error'}`);
+    } finally {
+      setConfirmingId(null);
+    }
+  };
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
 
   // Pagination State
@@ -331,22 +363,40 @@ export default function InvoiceList({
                         {formatCurrency(inv.total, profile.currency)}
                       </td>
                       <td className="p-4">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          inv.status === 'paid' 
-                            ? 'bg-emerald-50 text-emerald-600' 
-                            : inv.status === 'pending'
-                            ? 'bg-amber-50 text-amber-600'
-                            : 'bg-rose-50 text-rose-600'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                             inv.status === 'paid' 
-                              ? 'bg-emerald-500' 
+                              ? 'bg-emerald-50 text-emerald-600' 
                               : inv.status === 'pending'
-                              ? 'bg-amber-500'
-                              : 'bg-rose-500'
-                          }`} />
-                          {inv.status === 'paid' ? t.paid : inv.status === 'pending' ? t.pending : t.overdue}
-                        </span>
+                              ? 'bg-amber-50 text-amber-600'
+                              : 'bg-rose-50 text-rose-600'
+                          }`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${
+                              inv.status === 'paid' 
+                                ? 'bg-emerald-500' 
+                                : inv.status === 'pending'
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
+                            }`} />
+                            {inv.status === 'paid' ? t.paid : inv.status === 'pending' ? t.pending : t.overdue}
+                          </span>
+                          {inv.status !== 'paid' && inv.manual_status === 'waiting_confirmation' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Menunggu Konfirmasi
+                            </span>
+                          )}
+                          {inv.manual_proof_url && (
+                            <a
+                              href={inv.manual_proof_url.startsWith('http') ? inv.manual_proof_url : `${getApiUrl()}${inv.manual_proof_url}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[11px] font-bold text-sky-600 hover:underline"
+                            >
+                              Lihat Bukti Transfer
+                            </a>
+                          )}
+                        </div>
                       </td>
                       <td className="p-4 pr-6 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
@@ -375,6 +425,17 @@ export default function InvoiceList({
                             </>
                           ) : (
                             <>
+                              {inv.status !== 'paid' && (inv.manual_proof_url || inv.manual_status === 'waiting_confirmation') && (
+                                <button
+                                  onClick={(e) => handleConfirmManualPayment(e, inv)}
+                                  disabled={confirmingId === inv.id}
+                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
+                                  title="Konfirmasi Lunas (AraPay)"
+                                >
+                                  <CheckCircle size={13} />
+                                  <span>{confirmingId === inv.id ? '...' : 'Konfirmasi Lunas'}</span>
+                                </button>
+                              )}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -578,6 +639,26 @@ export default function InvoiceList({
                     </>
                   ) : (
                     <>
+                      {inv.status !== 'paid' && (inv.manual_proof_url || inv.manual_status === 'waiting_confirmation') && (
+                        <button
+                          onClick={(e) => handleConfirmManualPayment(e, inv)}
+                          disabled={confirmingId === inv.id}
+                          className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg transition-all cursor-pointer flex items-center gap-1 text-xs font-bold"
+                        >
+                          <CheckCircle size={14} />
+                          <span>{confirmingId === inv.id ? 'Memproses...' : 'Konfirmasi Lunas'}</span>
+                        </button>
+                      )}
+                      {inv.manual_proof_url && (
+                        <a
+                          href={inv.manual_proof_url.startsWith('http') ? inv.manual_proof_url : `${getApiUrl()}${inv.manual_proof_url}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 bg-sky-50 text-sky-700 rounded-lg text-xs font-bold hover:bg-sky-100"
+                        >
+                          Bukti
+                        </a>
+                      )}
                       <button
                         onClick={() => onEditInvoice(inv)}
                         className="p-1.5 hover:bg-blue-50 text-slate-400 hover:text-blue-600 rounded-lg transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold"

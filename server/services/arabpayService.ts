@@ -776,3 +776,55 @@ export async function cancelArabPayPaymentOrder(idOrRef: string) {
 
   return { success: true, message: 'Permintaan pembatalan diproses.' };
 }
+
+/**
+ * Konfirmasi pembayaran transfer manual ke ArabPay (S2S).
+ * ArabPay akan memotong biaya layanan dari saldo deposit merchant,
+ * mengubah status checkout menjadi success, dan menembak webhook ke Arbill.
+ */
+export async function confirmManualCheckoutOnArabPay(params: {
+  checkout_id?: string;
+  reference_id?: string;
+  manual_account_id?: string;
+  note?: string;
+}): Promise<{ success: boolean; fee_deducted?: number; webhook_triggered?: boolean; message?: string }> {
+  const { clientId, clientSecret, arabpayBaseUrl } = await getArabPayCredentials();
+  if (!clientId || !clientSecret) {
+    return { success: false, message: 'Kredensial ArabPay belum dikonfigurasi.' };
+  }
+
+  const bodyObj = {
+    checkout_id: params.checkout_id || '',
+    reference_id: params.reference_id || '',
+    manual_account_id: params.manual_account_id || '',
+    note: params.note || '',
+  };
+  const bodyStr = JSON.stringify(bodyObj);
+  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const signature = crypto.createHmac('sha256', clientSecret).update(bodyStr + timestamp).digest('hex');
+
+  try {
+    const res = await fetch(`${arabpayBaseUrl}/api/v1/checkout/confirm-manual`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-ID': clientId,
+        'X-Timestamp': timestamp,
+        'X-Signature': signature,
+      },
+      body: bodyStr,
+    });
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      return { success: false, message: data.error || data.message || `Gagal konfirmasi ke AraPay (HTTP ${res.status})` };
+    }
+    return {
+      success: true,
+      fee_deducted: data.fee_deducted ?? 0,
+      webhook_triggered: Boolean(data.webhook_triggered),
+      message: data.message || 'Konfirmasi manual berhasil di AraPay.',
+    };
+  } catch (err: any) {
+    return { success: false, message: err.message || 'Gagal menghubungi server AraPay' };
+  }
+}

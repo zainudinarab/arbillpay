@@ -673,6 +673,11 @@ const safeFormatDate = (val: any): string => {
               enabledPaymentMethods: inv.enabledPaymentMethods || inv.enabled_payment_methods || ['qris', 'gopay', 'ovo', 'dana', 'bca_va'],
               notes: inv.notes || '',
               terms: 'Pembayaran dapat dilakukan via ArabPay QRIS / Transfer / Kasir.',
+              manual_proof_url: inv.manual_proof_url || undefined,
+              manual_status: inv.manual_status || undefined,
+              manual_bank_name: inv.manual_bank_name || undefined,
+              manual_account_number: inv.manual_account_number || undefined,
+              manual_account_holder: inv.manual_account_holder || undefined,
               isArchived: inv.is_archived || false
             }));
             setInvoices(mapped);
@@ -751,6 +756,11 @@ const safeFormatDate = (val: any): string => {
               enabledPaymentMethods: inv.enabledPaymentMethods || inv.enabled_payment_methods || ['qris', 'gopay', 'ovo', 'dana', 'bca_va'],
               notes: inv.notes || '',
               terms: 'Pembayaran dapat dilakukan via ArabPay QRIS / Transfer / Kasir.',
+              manual_proof_url: inv.manual_proof_url || undefined,
+              manual_status: inv.manual_status || undefined,
+              manual_bank_name: inv.manual_bank_name || undefined,
+              manual_account_number: inv.manual_account_number || undefined,
+              manual_account_holder: inv.manual_account_holder || undefined,
               isArchived: inv.is_archived || false
             };
           });

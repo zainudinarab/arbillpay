@@ -42,6 +42,11 @@ export interface Invoice {
   paymentDate?: string;
   enabledPaymentMethods?: string[]; // e.g. ['qris', 'gopay', 'ovo', 'dana', 'bca']
   isArchived?: boolean;
+  manual_proof_url?: string;
+  manual_status?: string;
+  manual_bank_name?: string;
+  manual_account_number?: string;
+  manual_account_holder?: string;
 }
 
 export interface PaymentGateway {
