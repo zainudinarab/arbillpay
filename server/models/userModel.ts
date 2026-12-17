@@ -13,19 +13,21 @@ export async function cleanupUserIntegrity() {
     // 1. Bersihkan arabpay_user_id bernilai '00000000-...'
     await pool.query("UPDATE users SET arabpay_user_id = NULL WHERE arabpay_user_id LIKE '00000000%'");
 
-    // 2. Dapatkan ID Owner yang sah dari system_settings jika ada
-    let preferredOwnerId = '';
-    const ownerSetting = await pool.query("SELECT value FROM system_settings WHERE key = 'arabpay_owner_user_id' LIMIT 1").catch(() => ({ rows: [] }));
-    if (ownerSetting.rows.length > 0 && ownerSetting.rows[0].value && !ownerSetting.rows[0].value.startsWith('00000000')) {
-      preferredOwnerId = ownerSetting.rows[0].value.trim();
+    // 2. Dapatkan ID Owner yang sah (prioritaskan .env ARABPAY_OWNER_USER_ID, lalu system_settings)
+    let preferredOwnerId = (process.env.ARABPAY_OWNER_USER_ID || '').trim();
+    if (!preferredOwnerId || preferredOwnerId.startsWith('00000000')) {
+      const ownerSetting = await pool.query("SELECT value FROM system_settings WHERE key = 'arabpay_owner_user_id' LIMIT 1").catch(() => ({ rows: [] }));
+      if (ownerSetting.rows.length > 0 && ownerSetting.rows[0].value && !ownerSetting.rows[0].value.startsWith('00000000')) {
+        preferredOwnerId = ownerSetting.rows[0].value.trim();
+      }
     }
 
     // 3. Pastikan OWNER HANYA 1!
-    const ownerRows = await pool.query("SELECT id, username, email, phone_number, created_at FROM users WHERE role = 'owner' ORDER BY created_at DESC");
+    const ownerRows = await pool.query("SELECT id, arabpay_user_id, username, email, phone_number, created_at FROM users WHERE role = 'owner' ORDER BY created_at DESC");
     if (ownerRows.rows.length > 1) {
       let keeperId = ownerRows.rows[0].id;
       if (preferredOwnerId) {
-        const match = ownerRows.rows.find((r: any) => r.id === preferredOwnerId || r.username === 'zainudinarab');
+        const match = ownerRows.rows.find((r: any) => r.arabpay_user_id === preferredOwnerId || r.id === preferredOwnerId);
         if (match) keeperId = match.id;
       }
       await pool.query("UPDATE users SET role = 'pelanggan' WHERE role = 'owner' AND id != $1", [keeperId]);

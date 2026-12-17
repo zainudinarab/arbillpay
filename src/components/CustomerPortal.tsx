@@ -3027,6 +3027,10 @@ export default function CustomerPortal({
                         });
                         setRegError('');
                         setRegSuccess(false);
+                        if (!currentUser) {
+                          setShowLoginModal(true);
+                          return;
+                        }
                         setShowMemberRegisterModal(true);
                       }}
                       className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-95 text-slate-950 font-extrabold text-xs rounded-xl transition shadow-md shadow-amber-500/20 cursor-pointer flex items-center justify-center gap-1.5"
@@ -4559,6 +4563,10 @@ export default function CustomerPortal({
                             });
                             setRegError('');
                             setRegSuccess(false);
+                            if (!currentUser) {
+                              setShowLoginModal(true);
+                              return;
+                            }
                             setShowMemberRegisterModal(true);
                           }}
                           className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/10 active:scale-95"
@@ -7410,6 +7418,10 @@ export default function CustomerPortal({
                     });
                     setRegError('');
                     setRegSuccess(false);
+                    if (!currentUser) {
+                      setShowLoginModal(true);
+                      return;
+                    }
                     setShowMemberRegisterModal(true);
                   }}
                   className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20 active:scale-95"
