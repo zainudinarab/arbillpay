@@ -4375,3 +4375,213 @@ export async function copyProfileToRouters(req: Request, res: Response) {
     return res.status(500).json({ success: false, message: `Gagal menyalin profil: ${err?.message || 'Error'}` });
   }
 }
+
+/**
+ * Endpoint Dinamis: Menghasilkan file setting.js khusus untuk router tertentu
+ * agar MikroTik bisa mengunduhnya langsung lewat /tool/fetch saat deploy portal.
+ */
+export async function getRouterHotspotSettingJs(req: Request, res: Response) {
+  const { id } = req.params;
+  try {
+    const rRes = await pool.query('SELECT id, name, dns_name FROM routers WHERE id = $1 LIMIT 1', [id]);
+    const router = rRes.rows[0] || { id, name: id, dns_name: 'ar.net' };
+    const billingServerUrl = getBillingServerUrl(req);
+
+    let brandName = 'WIFI ARABPAY';
+    let waRaw = '6281234567890';
+    try {
+      const profRes = await pool.query(`SELECT value FROM system_settings WHERE key = 'business_profile' LIMIT 1`);
+      if (profRes.rows.length > 0 && profRes.rows[0].value) {
+        const bp = JSON.parse(profRes.rows[0].value);
+        if (bp.companyName) brandName = String(bp.companyName);
+        if (bp.phone) {
+          const digits = String(bp.phone).replace(/[^0-9]/g, '');
+          if (digits.startsWith('0')) waRaw = '62' + digits.slice(1);
+          else if (digits.length >= 9) waRaw = digits;
+        }
+      }
+    } catch (_) {}
+
+    const jsContent = `window.APP_CONFIG = {
+  BILLING_URL: ${JSON.stringify(billingServerUrl)},
+  ROUTER_ID: ${JSON.stringify(router.name || router.id)},
+  BRAND_NAME: ${JSON.stringify(brandName)},
+  BRAND_SUBTITLE: 'Super Fast & Secure Internet',
+  SSL_BADGE_TEXT: 'HTTPS SSL 256-bit',
+  WHATSAPP_ADMIN: ${JSON.stringify(waRaw)},
+  WHATSAPP_DISPLAY: ${JSON.stringify(waRaw)},
+  PRAYER_TIMES: {
+    ENABLED: true,
+    CITY_LABEL: 'WIB & Sekitarnya',
+    TIMEZONE: 7,
+    LATITUDE: -6.2088,
+    LONGITUDE: 106.8456
+  },
+  VOUCHER_CASE: 'lowercase',
+  FEATURES: {
+    ENABLE_FLASH_SALE: true,
+    ENABLE_LIVE_CLOCK: true,
+    ENABLE_THEME_SWITCHER: true,
+    ENABLE_FALLBACK_PACKAGES: false
+  },
+  FALLBACK_PACKAGES: []
+};
+`;
+
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.send(jsContent);
+  } catch (err: any) {
+    return res.status(500).send(`// Error generating setting.js: ${err?.message || 'Error'}`);
+  }
+}
+
+/**
+ * Upload & Aktifkan Portal Hotspot (arbill1) langsung ke Router MikroTik via /tool/fetch + /ip/hotspot/profile/set
+ */
+export async function deployHotspotPortalToMikrotik(req: Request, res: Response) {
+  const { id } = req.params;
+  const { target_dir, activate_profile = true } = req.body || {};
+
+  let conn: any = null;
+  try {
+    const rRes = await pool.query('SELECT * FROM routers WHERE id = $1 LIMIT 1', [id]);
+    if (rRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Router MikroTik tidak ditemukan.' });
+    }
+    const router = rRes.rows[0];
+    if (!router.ip_address) {
+      return res.status(400).json({ success: false, message: 'IP Address router belum dikonfigurasi.' });
+    }
+
+    const billingServerUrl = getBillingServerUrl(req);
+
+    conn = new RouterOSAPI({
+      host: router.ip_address,
+      port: router.api_port || 8728,
+      user: router.username || 'admin',
+      password: router.password || '',
+      timeout: 12
+    });
+    await conn.connect();
+
+    // 1. Deteksi apakah router menggunakan prefix flash/ dan daftar hotspot profile
+    let hsProfiles: any[] = [];
+    try {
+      hsProfiles = await conn.write('/ip/hotspot/profile/print');
+    } catch (_) {
+      hsProfiles = [];
+    }
+
+    let usesFlash = false;
+    if (Array.isArray(hsProfiles)) {
+      usesFlash = hsProfiles.some((p: any) => String(p['html-directory'] || '').startsWith('flash/'));
+    }
+    if (!usesFlash) {
+      try {
+        const files = await conn.write('/file/print', ['?name=flash']);
+        if (Array.isArray(files) && files.length > 0) usesFlash = true;
+      } catch (_) {}
+    }
+
+    let baseDir = String(target_dir || '').trim().replace(/^\/+|\/+$/g, '');
+    if (!baseDir) {
+      baseDir = usesFlash ? 'flash/hotspot-arbill' : 'hotspot-arbill';
+    }
+
+    const staticFiles = [
+      'login.html',
+      'vocher.html',
+      'status.html',
+      'alogin.html',
+      'logout.html',
+      'error.html',
+      'errors.html',
+      'errors.txt',
+      'radvert.html',
+      'redirect.html',
+      'rlogin.html',
+      'api.json',
+      'favicon.ico',
+      'css/style.css',
+      'js/jsQR.min.js',
+      'js/md5.js',
+      'js/widget.js',
+      'xml/alogin.html',
+      'xml/error.html',
+      'xml/flogout.html',
+      'xml/login.html',
+      'xml/logout.html',
+      'xml/rlogin.html',
+      'xml/WISPAccessGatewayParam.xsd'
+    ];
+
+    const fetchMode = billingServerUrl.startsWith('https://') ? 'https' : 'http';
+    let uploadedCount = 0;
+    const failedFiles: Array<{ file: string; error: string }> = [];
+
+    for (const relPath of staticFiles) {
+      const fileUrl = `${billingServerUrl}/hotspot-templates/arbill1/${relPath}`;
+      const dstPath = `${baseDir}/${relPath}`;
+      try {
+        const fetchParams = [`=url=${fileUrl}`, `=dst-path=${dstPath}`, `=mode=${fetchMode}`];
+        if (fetchMode === 'https') fetchParams.push('=check-certificate=no');
+        await conn.write('/tool/fetch', fetchParams);
+        uploadedCount++;
+      } catch (err: any) {
+        failedFiles.push({ file: relPath, error: err?.message || 'Fetch gagal' });
+      }
+    }
+
+    // Upload setting.js dinamis khusus router ini
+    try {
+      const settingUrl = `${billingServerUrl}/api/routers/${router.id}/hotspot-setting.js`;
+      const settingParams = [`=url=${settingUrl}`, `=dst-path=${baseDir}/setting.js`, `=mode=${fetchMode}`];
+      if (fetchMode === 'https') settingParams.push('=check-certificate=no');
+      await conn.write('/tool/fetch', settingParams);
+      uploadedCount++;
+    } catch (err: any) {
+      failedFiles.push({ file: 'setting.js', error: err?.message || 'Fetch setting.js gagal' });
+    }
+
+    // 2. Aktifkan html-directory pada hotspot server profile jika diminta & file utama login.html berhasil
+    const activatedProfiles: string[] = [];
+    const loginFailed = failedFiles.some(f => f.file === 'login.html');
+    if (activate_profile && !loginFailed && Array.isArray(hsProfiles)) {
+      for (const hp of hsProfiles) {
+        if (!hp['.id']) continue;
+        try {
+          await conn.write('/ip/hotspot/profile/set', [
+            `=.id=${hp['.id']}`,
+            `=html-directory=${baseDir}`
+          ]);
+          activatedProfiles.push(hp.name || hp['.id']);
+        } catch (_) {}
+      }
+    }
+
+    return res.json({
+      success: uploadedCount > 0 && !loginFailed,
+      router_name: router.name,
+      directory: baseDir,
+      uploaded_count: uploadedCount,
+      total_files: staticFiles.length + 1,
+      failed_files: failedFiles,
+      activated_profiles: activatedProfiles,
+      message: !loginFailed
+        ? `Portal Hotspot (${uploadedCount}/${staticFiles.length + 1} file) berhasil diupload ke "${baseDir}"` +
+          (activatedProfiles.length > 0 ? ` & langsung diaktifkan pada profil: ${activatedProfiles.join(', ')}!` : '!')
+        : `Gagal mengupload login.html ke MikroTik (${failedFiles[0]?.error || 'Periksa akses internet router ke ' + billingServerUrl}).`
+    });
+  } catch (err: any) {
+    console.error('[deployHotspotPortalToMikrotik] Error:', err);
+    return res.status(500).json({
+      success: false,
+      message: `Gagal upload portal ke MikroTik: ${err?.message || 'Router offline'}`
+    });
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch (_) {}
+    }
+  }
+}

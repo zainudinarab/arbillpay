@@ -153,6 +153,14 @@ export default function HotspotVoucherManagement({ profile, t, onLogout }: Hotsp
   const [customHost, setCustomHost] = useState('');
   const [activeSingleHost, setActiveSingleHost] = useState<string | null>(null);
 
+  // Deploy Portal Hotspot State
+  const [showDeployPortalModal, setShowDeployPortalModal] = useState(false);
+  const [deployRouterId, setDeployRouterId] = useState<string>('');
+  const [deployTargetDir, setDeployTargetDir] = useState<string>('');
+  const [deployActivateProfile, setDeployActivateProfile] = useState<boolean>(true);
+  const [deployLoading, setDeployLoading] = useState<boolean>(false);
+  const [deployResult, setDeployResult] = useState<any>(null);
+
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRouter, setFilterRouter] = useState<string>('all');
@@ -939,6 +947,21 @@ export default function HotspotVoucherManagement({ profile, t, onLogout }: Hotsp
             >
               <ShieldCheck size={15} />
               <span>🛡️ Bypass Portal (Walled Garden)</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setDeployRouterId(routers[0]?.id || '');
+                setDeployTargetDir('');
+                setDeployActivateProfile(true);
+                setDeployResult(null);
+                setShowDeployPortalModal(true);
+              }}
+              className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-sky-200 flex items-center gap-2 transition-all cursor-pointer"
+              title="Upload template portal login MikroTik (arbill1) & setting.js otomatis lalu aktifkan"
+            >
+              <Server size={15} />
+              <span>🚀 Upload Portal Hotspot</span>
             </button>
 
             <button
@@ -2217,6 +2240,131 @@ export default function HotspotVoucherManagement({ profile, t, onLogout }: Hotsp
                   </span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL POPUP: UPLOAD & AKTIFKAN PORTAL HOTSPOT MIKROTIK */}
+      {showDeployPortalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="p-5 bg-sky-50/80 border-b border-sky-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-sky-100 text-sky-700 rounded-xl">
+                  <Server size={18} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-800">Upload &amp; Aktifkan Portal Hotspot</h3>
+                  <p className="text-[11px] text-slate-500">Kirim template login + setting.js otomatis ke MikroTik</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deployLoading && setShowDeployPortalModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold px-2 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Pilih Router MikroTik Tujuan:</label>
+                <select
+                  value={deployRouterId}
+                  onChange={(e) => { setDeployRouterId(e.target.value); setDeployResult(null); }}
+                  disabled={deployLoading}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-sky-500"
+                >
+                  {routers.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name} ({r.ip_address})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Folder Tujuan di MikroTik (Opsional):</label>
+                <input
+                  type="text"
+                  value={deployTargetDir}
+                  onChange={(e) => setDeployTargetDir(e.target.value)}
+                  disabled={deployLoading}
+                  placeholder="Otomatis: hotspot-arbill atau flash/hotspot-arbill"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 outline-none focus:border-sky-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Kosongkan agar Arbill otomatis mendeteksi penyimpanan <code className="bg-slate-100 px-1 rounded">flash/</code> di MikroTik.
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deployActivateProfile}
+                  onChange={(e) => setDeployActivateProfile(e.target.checked)}
+                  disabled={deployLoading}
+                  className="rounded border-emerald-300 text-emerald-600"
+                />
+                <span className="text-xs font-bold text-emerald-900">
+                  Langsung aktifkan sebagai Portal Hotspot utama (ubah html-directory)
+                </span>
+              </label>
+
+              {deployResult && (
+                <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${deployResult.success ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+                  <p className="font-bold">{deployResult.message}</p>
+                  {deployResult.directory && (
+                    <p className="text-[11px] font-mono">Folder: {deployResult.directory} ({deployResult.uploaded_count}/{deployResult.total_files} file)</p>
+                  )}
+                  {Array.isArray(deployResult.failed_files) && deployResult.failed_files.length > 0 && (
+                    <p className="text-[11px] text-rose-700">
+                      Gagal ({deployResult.failed_files.length}): {deployResult.failed_files.map((f: any) => f.file).join(', ')}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeployPortalModal(false)}
+                disabled={deployLoading}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 cursor-pointer"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={!deployRouterId || deployLoading}
+                onClick={async () => {
+                  if (!deployRouterId) return;
+                  setDeployLoading(true);
+                  setDeployResult(null);
+                  try {
+                    const apiUrl = getApiUrl();
+                    const res = await fetch(`${apiUrl}/api/routers/${deployRouterId}/deploy-hotspot-portal`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        target_dir: deployTargetDir.trim() || undefined,
+                        activate_profile: deployActivateProfile
+                      })
+                    });
+                    const data = await res.json();
+                    setDeployResult(data);
+                  } catch (err: any) {
+                    setDeployResult({ success: false, message: `Gagal: ${err?.message || 'Network error'}` });
+                  } finally {
+                    setDeployLoading(false);
+                  }
+                }}
+                className="px-5 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-md shadow-sky-200 cursor-pointer flex items-center gap-1.5"
+              >
+                <RefreshCw size={13} className={deployLoading ? 'animate-spin' : ''} />
+                <span>{deployLoading ? 'Mengupload ke MikroTik...' : '🚀 Upload & Aktifkan Sekarang'}</span>
+              </button>
             </div>
           </div>
         </div>

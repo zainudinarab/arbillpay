@@ -6,6 +6,7 @@ import {
   getPppActiveUsers, getPppoeConnectionLogs, importPppSecrets, importHotspotUsers,
   getIsolirStatus, setupIsolirOnMikrotik, syncIsolirComponent, getIsolirScript, getIsolatedCustomers,
   getWalledGardenStatus, setupWalledGarden, removeWalledGarden,
+  getRouterHotspotSettingJs, deployHotspotPortalToMikrotik,
   getRouterInterfaces, toggleInterfaceMonitoring, linkInterfaceToFtthNode, getInterfaceTrafficSamples,
   getInterfaceTrafficHistory, triggerManualTrafficRollup
 } from '../controllers/mikrotikController.js';
@@ -69,5 +70,9 @@ router.get('/routers/:id/isolated-customers', getIsolatedCustomers);
 router.get('/routers/:id/walled-garden-status', getWalledGardenStatus);
 router.post('/routers/:id/setup-walled-garden', setupWalledGarden);
 router.post('/routers/:id/remove-walled-garden', removeWalledGarden);
+
+// Hotspot Portal Template Deploy (Upload & Aktifkan Portal arbill1 ke MikroTik)
+router.get('/routers/:id/hotspot-setting.js', getRouterHotspotSettingJs);
+router.post('/routers/:id/deploy-hotspot-portal', deployHotspotPortalToMikrotik);
 
 export default router;
