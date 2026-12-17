@@ -58,6 +58,7 @@ import OltManagement from './components/OltManagement';
 import TrafficMonitorPage from './components/TrafficMonitorPage';
 import ProfileManagement from './components/ProfileManagement';
 import HotspotVoucherManagement from './components/HotspotVoucherManagement';
+import HotspotPortalPage from './components/HotspotPortalPage';
 import IpPoolManagement from './components/IpPoolManagement';
 import GenieAcsManagement from './components/GenieAcsManagement';
 import DataWilayahPage from './components/DataWilayahPage';
@@ -1095,6 +1096,14 @@ const safeFormatDate = (val: any): string => {
           <PortalTemplateEditor
             profile={profile}
             onNavigateView={setCurrentView}
+          />
+        );
+      case 'hotspot-portal':
+        return (
+          <HotspotPortalPage
+            profile={profile}
+            t={t}
+            onLogout={handleLogout}
           />
         );
       case 'flash-sale':
