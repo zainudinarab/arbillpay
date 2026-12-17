@@ -796,11 +796,58 @@
       document.getElementById('soundBtn').classList.toggle('active', soundEnabled);
     }
 
+    function isAndroidWebView() {
+      var ua = navigator.userAgent || '';
+      return /\bwv\b|CaptivePortal|Android.*Version\/\d+/i.test(ua);
+    }
+
+    function isNotAllowedError(err) {
+      if (!err) return false;
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') return true;
+      var msg = String(err.message || err);
+      return /NotAllowedError|Permission denied|PermissionDenied/i.test(msg);
+    }
+
+    function buildChromeIntentUrl() {
+      var scheme = (window.location.protocol || 'https:').replace(':', '');
+      var hostPath = window.location.host + window.location.pathname + window.location.search;
+      var fallback = encodeURIComponent(window.location.href);
+      return 'intent://' + hostPath + '#Intent;scheme=' + scheme + ';package=com.android.chrome;S.browser_fallback_url=' + fallback + ';end';
+    }
+
+    function setupChromeIntentButton() {
+      var btn = document.getElementById('chromeIntentBtn');
+      if (!btn) return;
+      if (/Android/i.test(navigator.userAgent || '')) {
+        btn.setAttribute('href', buildChromeIntentUrl());
+      } else {
+        btn.setAttribute('href', window.location.href);
+        btn.setAttribute('target', '_blank');
+      }
+    }
+
+    function showCameraBlockedHelp() {
+      showError('Browser login WiFi memblokir kamera. Silakan tap tombol Buka di Chrome untuk scan QR voucher.');
+      var btn = document.getElementById('chromeIntentBtn');
+      if (btn) {
+        btn.style.borderColor = '#38bdf8';
+        btn.style.background = 'rgba(14, 165, 233, 0.22)';
+        btn.style.color = '#ffffff';
+        btn.style.boxShadow = '0 0 16px rgba(56, 189, 248, 0.35)';
+      }
+    }
+
     // Camera Initializer
     function initScanner() {
+      setupChromeIntentButton();
+
       if (typeof Html5Qrcode === 'undefined') {
         showError("Komponen pemindai gagal dimuat. Harap periksa jaringan internet.");
         return;
+      }
+
+      if (isAndroidWebView()) {
+        showCameraBlockedHelp();
       }
 
       Html5Qrcode.getCameras().then(function(devices) {
@@ -854,7 +901,11 @@
         checkTorch();
       }).catch(function(err) {
         console.error("Camera open error:", err);
-        showError("Gagal membuka kamera: " + (err.name === "NotAllowedError" ? "Izin kamera tidak diberikan. Silakan berikan izin di browser atau gunakan tombol 'Scan dari Galeri'." : err.message || err));
+        if (isNotAllowedError(err) || isAndroidWebView()) {
+          showCameraBlockedHelp();
+        } else {
+          showError("Gagal membuka kamera: " + ((err && err.message) ? err.message : err));
+        }
       });
     }
 
