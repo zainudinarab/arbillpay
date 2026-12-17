@@ -23,22 +23,13 @@ interface PortalTemplateItem {
 
 const PORTAL_TEMPLATES: PortalTemplateItem[] = [
   {
-    id: 'arbill1-cyber',
+    id: 'arbill1',
     folder: 'arbill1',
-    name: 'Arbill Cyber Dark (Default)',
+    name: 'Portal Arbill v1 (arbill1)',
     badge: 'Direkomendasikan',
-    description: 'Tampilan login hotspot modern gelap dengan tab Voucher, Member, dan Lintas Server (Roaming), QR Scanner, serta daftar paket live.',
+    description: 'Paket lengkap portal hotspot MikroTik: halaman login (Voucher, Member, Lintas Server), halaman daftar voucher (vocher.html), halaman status, QR scanner, dan theme switcher (Cyber/Gold/Light).',
     previewPage: 'login.html',
-    features: ['3 Tab Login (Voucher / Member / Lintas Server)', 'Daftar Voucher Live (vocher.html)', 'Jadwal Sholat & Theme Switcher']
-  },
-  {
-    id: 'arbill1-vocher',
-    folder: 'arbill1',
-    name: 'Arbill Daftar Voucher Page',
-    badge: 'Halaman Paket',
-    description: 'Preview halaman katalog paket voucher (vocher.html) yang terhubung ke /api/vouchers/available dan tombol beli langsung ke Portal Arbill.',
-    previewPage: 'vocher.html',
-    features: ['Sinkronisasi Paket Live per Router', 'Deep-Link Pembelian Langsung', 'Responsive HP & Desktop']
+    features: ['3 Tab Login (Voucher / Member / Lintas Server)', 'Halaman Daftar Voucher Live (vocher.html) & Status', 'Jadwal Sholat, QR Scanner & Theme Switcher']
   }
 ];
 
@@ -46,6 +37,7 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
   const [routers, setRouters] = useState<{ id: string; name: string; ip_address: string }[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<PortalTemplateItem>(PORTAL_TEMPLATES[0]);
   const [previewTemplate, setPreviewTemplate] = useState<PortalTemplateItem | null>(null);
+  const [previewPageFile, setPreviewPageFile] = useState<string>('login.html');
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'desktop'>('mobile');
 
   const [deployModalTemplate, setDeployModalTemplate] = useState<PortalTemplateItem | null>(null);
@@ -151,7 +143,7 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPreviewTemplate(tpl)}
+                    onClick={() => { setPreviewPageFile(tpl.previewPage); setPreviewTemplate(tpl); }}
                     className="px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 font-extrabold text-xs shadow-lg flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye size={14} />
@@ -178,7 +170,7 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
                 <div className="pt-3 border-t border-slate-100 flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setPreviewTemplate(tpl)}
+                    onClick={() => { setPreviewPageFile(tpl.previewPage); setPreviewTemplate(tpl); }}
                     className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye size={14} />
@@ -206,9 +198,27 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
             <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-extrabold text-sm">{previewTemplate.name}</h3>
-                <p className="text-[11px] text-slate-400 font-mono">/hotspot-templates/{previewTemplate.folder}/{previewTemplate.previewPage}</p>
+                <p className="text-[11px] text-slate-400 font-mono">/hotspot-templates/{previewTemplate.folder}/{previewPageFile}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl bg-slate-800 p-1 text-xs">
+                  {[
+                    { file: 'login.html', label: 'Login' },
+                    { file: 'vocher.html', label: 'Daftar Voucher' },
+                    { file: 'status.html', label: 'Status' }
+                  ].map((pg) => (
+                    <button
+                      key={pg.file}
+                      type="button"
+                      onClick={() => setPreviewPageFile(pg.file)}
+                      className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                        previewPageFile === pg.file ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {pg.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="inline-flex rounded-xl bg-slate-800 p-1">
                   <button
                     type="button"
@@ -251,7 +261,7 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
             <div className="flex-1 bg-slate-200 flex items-center justify-center p-4 overflow-auto">
               <iframe
                 title="Live Preview Portal"
-                src={`/hotspot-templates/${previewTemplate.folder}/${previewTemplate.previewPage}`}
+                src={`/hotspot-templates/${previewTemplate.folder}/${previewPageFile}`}
                 className={`bg-slate-950 shadow-2xl border-4 border-slate-800 transition-all ${
                   previewDevice === 'mobile' ? 'w-[380px] h-full rounded-[28px]' : 'w-full h-full rounded-2xl'
                 }`}
