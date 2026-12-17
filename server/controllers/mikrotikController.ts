@@ -4227,3 +4227,151 @@ export async function triggerManualTrafficRollup(req: Request, res: Response) {
     res.status(500).json({ success: false, message: `Gagal rollup manual: ${err.message}` });
   }
 }
+
+/**
+ * Salin Profil MikroTik (beserta mapping package_id dan parameter) ke satu atau lebih router tujuan,
+ * lalu opsional langsung push ke MikroTik tujuan melalui executePushProfileToMikrotik.
+ */
+export async function copyProfileToRouters(req: Request, res: Response) {
+  const { id } = req.params;
+  const targetRouterIds = Array.isArray(req.body?.target_router_ids)
+    ? req.body.target_router_ids.map((x: any) => String(x || '').trim()).filter(Boolean)
+    : [];
+  const autoPush = req.body?.auto_push !== false;
+
+  if (!targetRouterIds.length) {
+    return res.status(400).json({ success: false, message: 'Pilih minimal 1 router tujuan.' });
+  }
+
+  try {
+    const srcRes = await pool.query('SELECT * FROM router_profiles WHERE id = $1 LIMIT 1', [id]);
+    if (srcRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Profil sumber tidak ditemukan.' });
+    }
+    const src = srcRes.rows[0];
+    const billingServerUrl = getBillingServerUrl(req);
+    const results: any[] = [];
+    let copiedCount = 0;
+    let pushedCount = 0;
+
+    for (let i = 0; i < targetRouterIds.length; i++) {
+      const targetRouterId = targetRouterIds[i];
+      if (targetRouterId === src.router_id) continue;
+
+      const rRes = await pool.query('SELECT id, name FROM routers WHERE id = $1 LIMIT 1', [targetRouterId]);
+      if (rRes.rows.length === 0) {
+        results.push({ router_id: targetRouterId, router_name: targetRouterId, success: false, message: 'Router tujuan tidak ditemukan.' });
+        continue;
+      }
+      const targetRouter = rRes.rows[0];
+
+      // Cek apakah package_id sudah dipakai profil lain dengan nama berbeda di router tujuan
+      if (src.package_id) {
+        const pkgConflict = await pool.query(
+          `SELECT id, name FROM router_profiles
+           WHERE router_id = $1 AND package_id = $2 AND LOWER(name) != LOWER($3)
+           LIMIT 1`,
+          [targetRouterId, src.package_id, src.name]
+        );
+        if (pkgConflict.rows.length > 0) {
+          results.push({
+            router_id: targetRouterId,
+            router_name: targetRouter.name,
+            success: false,
+            message: `Paket sudah dipakai profil "${pkgConflict.rows[0].name}" di ${targetRouter.name}.`
+          });
+          continue;
+        }
+      }
+
+      const existingRes = await pool.query(
+        `SELECT id FROM router_profiles WHERE router_id = $1 AND LOWER(name) = LOWER($2) AND type = $3 LIMIT 1`,
+        [targetRouterId, src.name, src.type]
+      );
+
+      let targetProfileId = '';
+      if (existingRes.rows.length > 0) {
+        targetProfileId = existingRes.rows[0].id;
+        await pool.query(
+          `UPDATE router_profiles
+           SET rate_limit = $1,
+               package_id = $2,
+               local_address_mode = $3,
+               local_address = $4,
+               remote_address = $5,
+               parent_queue = $6,
+               dns_server = $7,
+               is_active = true
+           WHERE id = $8`,
+          [
+            src.rate_limit || null,
+            src.package_id || null,
+            src.local_address_mode || 'manual',
+            src.local_address || null,
+            src.remote_address || null,
+            src.parent_queue || null,
+            src.dns_server || null,
+            targetProfileId
+          ]
+        );
+      } else {
+        targetProfileId = `rp-${Date.now().toString(36)}-${i}`;
+        await pool.query(
+          `INSERT INTO router_profiles (id, router_id, name, type, rate_limit, package_id, local_address_mode, local_address, remote_address, parent_queue, dns_server, is_synced, on_router, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false, false, true)`,
+          [
+            targetProfileId,
+            targetRouterId,
+            src.name,
+            src.type,
+            src.rate_limit || null,
+            src.package_id || null,
+            src.local_address_mode || 'manual',
+            src.local_address || null,
+            src.remote_address || null,
+            src.parent_queue || null,
+            src.dns_server || null
+          ]
+        );
+      }
+
+      copiedCount++;
+      if (autoPush) {
+        const pushRes = await executePushProfileToMikrotik(targetProfileId, billingServerUrl);
+        if (pushRes.success) pushedCount++;
+        results.push({
+          router_id: targetRouterId,
+          router_name: targetRouter.name,
+          profile_id: targetProfileId,
+          success: true,
+          pushed: pushRes.success,
+          message: pushRes.success
+            ? `Disalin & aktif di MikroTik ${targetRouter.name}`
+            : `Disalin ke DB, namun push gagal: ${pushRes.message}`
+        });
+      } else {
+        results.push({
+          router_id: targetRouterId,
+          router_name: targetRouter.name,
+          profile_id: targetProfileId,
+          success: true,
+          pushed: false,
+          message: `Disalin ke DB ${targetRouter.name}`
+        });
+      }
+    }
+
+    return res.json({
+      success: copiedCount > 0,
+      copied_count: copiedCount,
+      pushed_count: pushedCount,
+      results,
+      message: copiedCount > 0
+        ? `Berhasil menyalin profil "${src.name}" ke ${copiedCount} router (${pushedCount} berhasil push ke MikroTik).`
+        : (results[0]?.message || 'Tidak ada router yang disalin.')
+    });
+  } catch (err: any) {
+    console.error('[copyProfileToRouters] Error:', err);
+    return res.status(500).json({ success: false, message: `Gagal menyalin profil: ${err?.message || 'Error'}` });
+  }
+}

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { 
   listRouters, testConnection, testSnmp, enableSnmpOnMikrotik, addRouter, editRouter, toggleRouterTrafficSampling, toggleRouterQuotaSync, triggerRouterQuotaSync, deleteRouter,
-  listProfiles, addProfile, editProfile, deleteProfile, toggleProfileStatus, pushProfileToMikrotik, getRouterProfiles, linkPackage, syncProfilesFromMikrotik,
+  listProfiles, addProfile, editProfile, deleteProfile, toggleProfileStatus, pushProfileToMikrotik, copyProfileToRouters, getRouterProfiles, linkPackage, syncProfilesFromMikrotik,
   listIpPools, addIpPool, editIpPool, deleteIpPool, syncIpPoolsFromMikrotik, pushIpPoolToMikrotik,
   getPppActiveUsers, getPppoeConnectionLogs, importPppSecrets, importHotspotUsers,
   getIsolirStatus, setupIsolirOnMikrotik, syncIsolirComponent, getIsolirScript, getIsolatedCustomers,
@@ -39,6 +39,7 @@ router.put('/router-profiles/:id', editProfile);
 router.put('/router-profiles/:id/toggle-status', toggleProfileStatus);
 router.delete('/router-profiles/:id', deleteProfile);
 router.post('/router-profiles/:id/push-to-mikrotik', pushProfileToMikrotik);
+router.post('/router-profiles/:id/copy-to-routers', copyProfileToRouters);
 router.get('/routers/:id/profiles', getRouterProfiles);
 router.put('/router-profiles/:id/link-package', linkPackage);
 router.post('/routers/:id/sync', syncProfilesFromMikrotik);

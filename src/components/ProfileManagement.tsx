@@ -28,6 +28,7 @@ import {
   Database,
   AlertTriangle,
   Users,
+  Copy,
   Power,
   X,
   Calendar,
@@ -129,6 +130,10 @@ export default function ProfileManagement({ profile, t, onLogout }: ProfileManag
 
   const [submitLoading, setSubmitLoading] = useState(false);
   const [pushingId, setPushingId] = useState<string | null>(null);
+  const [copyingProfile, setCopyingProfile] = useState<RouterProfileJoined | null>(null);
+  const [copyTargetRouterIds, setCopyTargetRouterIds] = useState<string[]>([]);
+  const [copyAutoPush, setCopyAutoPush] = useState<boolean>(true);
+  const [copyLoading, setCopyLoading] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Form State
@@ -448,6 +453,48 @@ export default function ProfileManagement({ profile, t, onLogout }: ProfileManag
       setToastMsg({ type: 'error', text: `Gagal me-push profile: ${err?.message || 'Error'}` });
     } finally {
       setPushingId(null);
+    }
+  };
+
+  const openCopyModal = (prof: RouterProfileJoined) => {
+    setCopyingProfile(prof);
+    const others = routers.filter(r => r.id !== prof.router_id).map(r => r.id);
+    setCopyTargetRouterIds(others);
+    setCopyAutoPush(true);
+  };
+
+  const toggleCopyTargetRouter = (rId: string) => {
+    setCopyTargetRouterIds(prev =>
+      prev.includes(rId) ? prev.filter(id => id !== rId) : [...prev, rId]
+    );
+  };
+
+  const executeCopyProfile = async () => {
+    if (!copyingProfile || copyTargetRouterIds.length === 0) return;
+    setCopyLoading(true);
+    setToastMsg(null);
+    try {
+      const apiUrl = getApiUrl();
+      const res = await fetch(`${apiUrl}/api/router-profiles/${copyingProfile.id}/copy-to-routers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_router_ids: copyTargetRouterIds,
+          auto_push: copyAutoPush
+        })
+      });
+      const data = await parseJsonResponse(res);
+      if (data.success) {
+        setToastMsg({ type: 'success', text: data.message });
+        setCopyingProfile(null);
+        fetchData();
+      } else {
+        setToastMsg({ type: 'error', text: data.message || 'Gagal menyalin profil ke router lain.' });
+      }
+    } catch (err: any) {
+      setToastMsg({ type: 'error', text: `Gagal menyalin profil: ${err?.message || 'Error'}` });
+    } finally {
+      setCopyLoading(false);
     }
   };
 
@@ -791,6 +838,16 @@ export default function ProfileManagement({ profile, t, onLogout }: ProfileManag
                     </button>
 
                     <div className="flex items-center gap-2">
+                      {routers.length > 1 && (
+                        <button
+                          onClick={() => openCopyModal(prof)}
+                          title="Salin profil & mapping paket ini ke router MikroTik lain"
+                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl transition-all cursor-pointer border border-indigo-200 inline-flex items-center gap-1"
+                        >
+                          <Copy size={12} />
+                          <span>Salin ke Router</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => openEditModal(prof)}
                         className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer border border-slate-200 inline-flex items-center gap-1"
@@ -1565,6 +1622,100 @@ export default function ProfileManagement({ profile, t, onLogout }: ProfileManag
                     <span>Ya, Hapus Profile</span>
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Copy Profile to Other Routers Modal */}
+      {copyingProfile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="p-5 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-100 text-indigo-700 rounded-xl">
+                  <Copy size={18} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-800">Salin Profil ke Router Lain</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Profil: <span className="font-bold text-indigo-700">{copyingProfile.name}</span> ({copyingProfile.router_name})
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setCopyingProfile(null)}
+                disabled={copyLoading}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold px-2 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">Pilih Router Tujuan:</label>
+                <div className="max-h-48 overflow-y-auto space-y-2">
+                  {routers
+                    .filter(r => r.id !== copyingProfile.router_id)
+                    .map(r => {
+                      const checked = copyTargetRouterIds.includes(r.id);
+                      return (
+                        <label
+                          key={r.id}
+                          className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
+                            checked ? 'bg-indigo-50 border-indigo-400' : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCopyTargetRouter(r.id)}
+                              className="rounded border-slate-300 text-indigo-600"
+                            />
+                            <div>
+                              <p className="text-xs font-bold text-slate-800">{r.name}</p>
+                              <p className="text-[10px] text-slate-500 font-mono">{r.ip_address}</p>
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={copyAutoPush}
+                  onChange={e => setCopyAutoPush(e.target.checked)}
+                  className="rounded border-amber-300 text-amber-600"
+                />
+                <span className="text-xs font-semibold text-amber-900">
+                  Langsung push &amp; aktifkan profil ini di MikroTik tujuan
+                </span>
+              </label>
+            </div>
+
+            <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCopyingProfile(null)}
+                disabled={copyLoading}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeCopyProfile}
+                disabled={copyLoading || copyTargetRouterIds.length === 0}
+                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-md shadow-indigo-200 cursor-pointer flex items-center gap-1.5"
+              >
+                <Copy size={13} />
+                <span>{copyLoading ? 'Menyalin...' : `Salin ke ${copyTargetRouterIds.length} Router`}</span>
               </button>
             </div>
           </div>

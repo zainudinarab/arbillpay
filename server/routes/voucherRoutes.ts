@@ -11,7 +11,8 @@ import {
   handleVoucherFirstLogin,
   handleVoucherLogout,
   syncVouchersToMikrotik,
-  inspectMikrotikStatus
+  inspectMikrotikStatus,
+  roamingLoginVoucher
 } from '../controllers/voucherController.js';
 
 const router = Router();
@@ -32,6 +33,7 @@ router.get('/flash-sale/buyers', getFlashSaleBuyers);
 router.post('/buy', buyVoucher);
 router.post('/generate', generateBatchVouchers);
 router.post('/sync', syncVouchersToMikrotik);
+router.post('/roaming-login', roamingLoginVoucher);
 router.post('/inspect-mikrotik', inspectMikrotikStatus);
 router.delete('/batch/:batch_id', removeBatchVouchers);
 

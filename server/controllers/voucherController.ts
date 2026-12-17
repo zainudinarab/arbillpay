@@ -1773,5 +1773,237 @@ export async function getFlashSaleBuyers(req: Request, res: Response) {
   }
 }
 
+/**
+ * Lintas Server (Roaming) Login:
+ * Pelanggan yang membeli voucher / akun hotspot di Router A bisa login di Router B.
+ * Backend mencari voucher/akun aktif di database, mencocokkan profil paket di router tujuan,
+ * lalu men-generate / menyinkronkan user ke MikroTik tujuan via RouterOS API.
+ */
+export async function roamingLoginVoucher(req: Request, res: Response) {
+  const rawCode = String(req.body?.code || req.body?.username || '').trim();
+  const rawIdentity = String(req.body?.router_identity || req.body?.identity || '').trim();
+  const cleanIdentity = rawIdentity && rawIdentity !== '$(identity)' ? rawIdentity : '';
+  const rawServerName = String(req.body?.server_name || '').trim();
+  const cleanServerName = rawServerName && rawServerName !== '$(server-name)' ? rawServerName : '';
+  const routerFilter = String(req.body?.router_id || req.body?.routerId || req.body?.router || '').trim();
+  const lookupKey = cleanIdentity || routerFilter;
+
+  if (!rawCode) {
+    return res.status(400).json({ success: false, message: 'Kode voucher atau username wajib diisi.' });
+  }
+  if (!lookupKey) {
+    return res.status(400).json({ success: false, message: 'Identitas / ID router tujuan tidak ditemukan.' });
+  }
+
+  let conn: any = null;
+  try {
+    // 1. Cari router tujuan (prioritaskan identity MikroTik jika dikirim, lalu fallback ke router_id setting.js)
+    let targetRouterRes = await pool.query(
+      `SELECT id, name, dns_name, ip_address, api_port, username, password
+       FROM routers
+       WHERE id = $1 OR LOWER(name) = LOWER($1) OR LOWER(dns_name) = LOWER($1)
+       LIMIT 1`,
+      [lookupKey]
+    );
+    if (targetRouterRes.rows.length === 0 && cleanIdentity && routerFilter && cleanIdentity.toLowerCase() !== routerFilter.toLowerCase()) {
+      targetRouterRes = await pool.query(
+        `SELECT id, name, dns_name, ip_address, api_port, username, password
+         FROM routers
+         WHERE id = $1 OR LOWER(name) = LOWER($1) OR LOWER(dns_name) = LOWER($1)
+         LIMIT 1`,
+        [routerFilter]
+      );
+    }
+    if (targetRouterRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: `Router "${lookupKey}" tidak terdaftar di Arbill.` });
+    }
+    const targetRouter = targetRouterRes.rows[0];
+    if (!targetRouter.ip_address) {
+      return res.status(400).json({ success: false, message: `IP Address router "${targetRouter.name}" belum dikonfigurasi.` });
+    }
+
+    // 2. Cari voucher aktif di hotspot_vouchers (lintas semua router)
+    let accountUsername = '';
+    let accountPassword = '';
+    let packageId: string | null = null;
+    let sourceProfileName = '';
+    let uptimeLimit = '';
+    let quotaMb = 0;
+    let sourceRouterName = 'Server Lain';
+
+    const vRes = await pool.query(
+      `SELECT hv.id, hv.code, hv.password, hv.status, hv.expires_at,
+              rp.package_id, rp.name AS source_profile_name,
+              COALESCE(p.uptime_limit, '') AS uptime_limit,
+              COALESCE(p.quota_mb, 0)::int AS quota_mb,
+              COALESCE(sr.name, hv.router_id, 'Server Lain') AS source_router_name
+       FROM hotspot_vouchers hv
+       LEFT JOIN router_profiles rp ON hv.router_profile_id = rp.id
+       LEFT JOIN packages p ON rp.package_id = p.id
+       LEFT JOIN routers sr ON hv.router_id = sr.id
+       WHERE LOWER(hv.code) = LOWER($1)
+       ORDER BY hv.created_at DESC
+       LIMIT 1`,
+      [rawCode]
+    );
+
+    if (vRes.rows.length > 0) {
+      const v = vRes.rows[0];
+      if (v.status === 'expired' || (v.expires_at && new Date(v.expires_at).getTime() <= Date.now())) {
+        return res.status(400).json({ success: false, message: 'Masa aktif voucher sudah habis (expired).' });
+      }
+      if (v.status !== 'active' && v.status !== 'used') {
+        return res.status(400).json({ success: false, message: `Status voucher tidak valid (${v.status}).` });
+      }
+      accountUsername = v.code;
+      accountPassword = v.password || v.code;
+      packageId = v.package_id || null;
+      sourceProfileName = v.source_profile_name || '';
+      uptimeLimit = v.uptime_limit || '';
+      quotaMb = Number(v.quota_mb || 0);
+      sourceRouterName = v.source_router_name || 'Server Lain';
+    } else {
+      // Fallback: cek pelanggan hotspot aktif di tabel customers
+      const cRes = await pool.query(
+        `SELECT c.id, c.pppoe_username, c.pppoe_password, c.status, c.active_until,
+                c.package_id, COALESCE(p.uptime_limit, '') AS uptime_limit,
+                COALESCE(p.quota_mb, 0)::int AS quota_mb,
+                COALESCE(sr.name, c.router_id, 'Server Lain') AS source_router_name
+         FROM customers c
+         LEFT JOIN packages p ON c.package_id = p.id
+         LEFT JOIN routers sr ON c.router_id = sr.id
+         WHERE LOWER(c.pppoe_username) = LOWER($1)
+           AND c.service_type IN ('hotspot', 'hotspot_monthly', 'hotspot_voucher')
+         LIMIT 1`,
+        [rawCode]
+      );
+      if (cRes.rows.length === 0) {
+        return res.status(404).json({ success: false, message: `Kode/Username "${rawCode}" tidak ditemukan di database Arbill.` });
+      }
+      const c = cRes.rows[0];
+      if (c.status !== 'active' || (c.active_until && new Date(c.active_until).getTime() <= Date.now())) {
+        return res.status(400).json({ success: false, message: 'Akun pelanggan tidak aktif atau sudah melewati masa berlaku.' });
+      }
+      accountUsername = c.pppoe_username;
+      accountPassword = c.pppoe_password || c.pppoe_username;
+      packageId = c.package_id || null;
+      uptimeLimit = c.uptime_limit || '';
+      quotaMb = Number(c.quota_mb || 0);
+      sourceRouterName = c.source_router_name || 'Server Lain';
+    }
+
+    // 3. Validasi dukungan profil langsung dari database Arbill (router_profiles) SEBELUM konek ke MikroTik
+    let targetProfileName = '';
+    if (packageId) {
+      const profMatch = await pool.query(
+        `SELECT name FROM router_profiles
+         WHERE router_id = $1 AND package_id = $2 AND type = 'hotspot' AND COALESCE(is_active, true) = true
+         LIMIT 1`,
+        [targetRouter.id, packageId]
+      );
+      if (profMatch.rows.length > 0) {
+        targetProfileName = profMatch.rows[0].name;
+      }
+    }
+    if (!targetProfileName && sourceProfileName) {
+      const sameNameMatch = await pool.query(
+        `SELECT name FROM router_profiles
+         WHERE router_id = $1 AND LOWER(name) = LOWER($2) AND type = 'hotspot' AND COALESCE(is_active, true) = true
+         LIMIT 1`,
+        [targetRouter.id, sourceProfileName]
+      );
+      if (sameNameMatch.rows.length > 0) {
+        targetProfileName = sameNameMatch.rows[0].name;
+      }
+    }
+
+    if (!targetProfileName) {
+      const expectedName = sourceProfileName || '(paket terkait)';
+      return res.status(400).json({
+        success: false,
+        roaming_supported: false,
+        message: `Router "${targetRouter.name}" belum mendukung paket ini (profil "${expectedName}" belum tersedia/terhubung di database Arbill). Silakan salin profil ke router tujuan terlebih dahulu.`
+      });
+    }
+
+    // 4. Hubungi MikroTik tujuan, verifikasi profil & keberadaan user
+    conn = new RouterOSAPI({
+      host: targetRouter.ip_address,
+      port: targetRouter.api_port || 8728,
+      user: targetRouter.username || 'admin',
+      password: targetRouter.password || '',
+      timeout: 8
+    });
+    await conn.connect();
+
+    const mtProfilesRaw = await conn.write('/ip/hotspot/user/profile/print');
+    const mtProfileNames = new Set<string>(
+      Array.isArray(mtProfilesRaw) ? mtProfilesRaw.map((p: any) => String(p.name || '')).filter(Boolean) : []
+    );
+
+    if (!mtProfileNames.has(targetProfileName)) {
+      return res.status(400).json({
+        success: false,
+        roaming_supported: false,
+        message: `Profil "${targetProfileName}" sudah terdaftar di Arbill namun belum di-sync/push ke MikroTik "${targetRouter.name}".`
+      });
+    }
+
+    const existingUsers = await conn.write('/ip/hotspot/user/print', [`?name=${accountUsername}`]);
+    const existing = Array.isArray(existingUsers) && existingUsers.length > 0 ? existingUsers[0] : null;
+    const alreadyExists = Boolean(existing);
+
+    if (!existing) {
+      const viaLabel = cleanIdentity || targetRouter.name;
+      const srvLabel = cleanServerName ? ` [${cleanServerName}]` : '';
+      const addParams = [
+        `=name=${accountUsername}`,
+        `=password=${accountPassword}`,
+        `=profile=${targetProfileName}`,
+        `=comment=Roaming dari ${sourceRouterName} via ${viaLabel}${srvLabel}`
+      ];
+      if (uptimeLimit) {
+        const formattedUptime = isoToMikrotikTime(uptimeLimit);
+        if (formattedUptime) addParams.push(`=limit-uptime=${formattedUptime}`);
+      }
+      if (quotaMb > 0) {
+        const bytesTotal = BigInt(quotaMb) * 1024n * 1024n;
+        addParams.push(`=limit-bytes-total=${bytesTotal.toString()}`);
+      }
+      await conn.write('/ip/hotspot/user/add', addParams);
+    } else if (existing.disabled === 'true' || existing.disabled === true) {
+      await conn.write('/ip/hotspot/user/set', [
+        `=.id=${existing['.id']}`,
+        `=disabled=no`
+      ]);
+    }
+
+    return res.json({
+      success: true,
+      already_exists: alreadyExists,
+      username: accountUsername,
+      password: accountPassword,
+      profile: targetProfileName,
+      router_id: targetRouter.id,
+      router_name: targetRouter.name,
+      router_identity: cleanIdentity || targetRouter.name,
+      server_name: cleanServerName || undefined,
+      message: alreadyExists
+        ? `Akun sudah tersedia di ${targetRouter.name}, langsung login...`
+        : `Akun berhasil dibuat di ${targetRouter.name}!`
+    });
+  } catch (err: any) {
+    console.error('[roamingLoginVoucher] Error:', err);
+    return res.status(500).json({
+      success: false,
+      message: `Gagal menghubungi router tujuan: ${err?.message || 'Router offline'}`
+    });
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch (_) {}
+    }
+  }
+}
+
 
 
