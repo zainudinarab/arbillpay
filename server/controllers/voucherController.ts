@@ -1849,10 +1849,11 @@ export async function roamingLoginVoucher(req: Request, res: Response) {
 
     if (vRes.rows.length > 0) {
       const v = vRes.rows[0];
-      if (v.status === 'expired' || (v.expired_at && new Date(v.expired_at).getTime() <= Date.now())) {
+      const vStatus = String(v.status || '').toLowerCase();
+      if (vStatus === 'expired' || (v.expired_at && new Date(v.expired_at).getTime() <= Date.now())) {
         return res.status(400).json({ success: false, message: 'Masa aktif voucher sudah habis (expired).' });
       }
-      if (v.status !== 'active' && v.status !== 'used') {
+      if (vStatus !== 'active' && vStatus !== 'sold' && vStatus !== 'used') {
         return res.status(400).json({ success: false, message: `Status voucher tidak valid (${v.status}).` });
       }
       accountUsername = v.code;
