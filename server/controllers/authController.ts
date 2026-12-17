@@ -293,17 +293,12 @@ export async function syncUser(req: Request, res: Response) {
     const ownerUserId = (process.env.ARABPAY_OWNER_USER_ID || '019f74af9fcdWDgDxM8g').trim();
     const arabpayId = arabpay_user_id || id || null;
 
-    // Tentukan role: jika ID atau email cocok dengan Owner, atau username zainudinarab
+    // Tentukan role: hanya ID yang cocok dengan ARABPAY_OWNER_USER_ID yang menjadi owner
     let finalRole = role || 'pelanggan';
-    if (
-      id === ownerUserId ||
-      arabpayId === ownerUserId ||
-      cleanEmail.includes('owner') ||
-      cleanUsername === 'zainudinarab' ||
-      cleanUsername === 'zainudin_arab' ||
-      cleanEmail === 'ketua11@gmail.com'
-    ) {
+    if (id === ownerUserId || arabpayId === ownerUserId) {
       finalRole = 'owner';
+    } else if (finalRole === 'owner' && ownerUserId && !ownerUserId.startsWith('00000000')) {
+      finalRole = 'pelanggan';
     }
 
     // Cek apakah user sudah ada di database (fleksibel & toleran variasi username/id/arabpay_user_id)
