@@ -1116,6 +1116,10 @@ export default function CustomerPortal({
 
   // --- VOUCHER PURCHASE FLOW (Persis arbiljs Vouchers.vue) ---
   const handleBuyVoucher = (pkg: any) => {
+    if (!currentUser) {
+      setShowLoginModal(true);
+      return;
+    }
     let finalPkg = { ...pkg };
 
     if (pkg.promo_claimed_notice) {
@@ -4842,12 +4846,12 @@ export default function CustomerPortal({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/75 backdrop-blur-md" onClick={() => paymentStep !== 'processing' && handleClosePaymentModal()}></div>
 
-          <div className="relative bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-fade-in text-slate-100">
+          <div className="relative bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto animate-fade-in text-slate-100">
 
             {/* STEP 1: CONFIRM (SAMA PERSIS PERSIS DENGAN SCREENSHOT ARBILJS) */}
             {paymentStep === 'confirm' && (
               <>
-                <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+                <div className="sticky top-0 z-10 bg-slate-900 p-5 border-b border-slate-800 flex items-center justify-between">
                   <h3 className="font-extrabold text-lg text-slate-100 flex items-center gap-2">
                     <ShoppingCart className="w-5 h-5 text-indigo-400" /> {selectedPackage?.is_invoice ? 'Konfirmasi Pembayaran Tagihan' : 'Konfirmasi Pembelian'}
                   </h3>
