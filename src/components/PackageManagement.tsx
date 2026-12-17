@@ -110,6 +110,9 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
   const [fupProfile, setFupProfile] = useState<string>('');
   const [fupSpeed, setFupSpeed] = useState<string>('1M/1M');
   const [availableProfiles, setAvailableProfiles] = useState<string[]>([]);
+  const [allRouterProfiles, setAllRouterProfiles] = useState<{ id: string; router_id: string; package_id?: string | null; is_active?: boolean }[]>([]);
+  const [routersList, setRoutersList] = useState<{ id: string; name: string; ip_address?: string }[]>([]);
+  const [selectedRouterIds, setSelectedRouterIds] = useState<string[]>([]);
 
   // Validation States for Durations
   const [validityValid, setValidityValid] = useState<boolean>(true);
@@ -167,11 +170,23 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
       try {
         const apiUrl = getApiUrl();
         if (apiUrl) {
-          const res = await fetch(`${apiUrl}/api/router-profiles`);
-          const data = await parseJsonResponse(res);
-          if (data.success && Array.isArray(data.profiles)) {
-            const names = Array.from(new Set(data.profiles.map((p: any) => p.name))).filter(Boolean) as string[];
-            setAvailableProfiles(names);
+          const [profRes, rtrRes] = await Promise.all([
+            fetch(`${apiUrl}/api/router-profiles`).catch(() => null),
+            fetch(`${apiUrl}/api/routers`).catch(() => null)
+          ]);
+          if (profRes) {
+            const data = await parseJsonResponse(profRes);
+            if (data.success && Array.isArray(data.profiles)) {
+              setAllRouterProfiles(data.profiles);
+              const names = Array.from(new Set(data.profiles.map((p: any) => p.name))).filter(Boolean) as string[];
+              setAvailableProfiles(names);
+            }
+          }
+          if (rtrRes) {
+            const rData = await parseJsonResponse(rtrRes);
+            if (rData.success && Array.isArray(rData.routers)) {
+              setRoutersList(rData.routers);
+            }
           }
         }
       } catch (_) {}
@@ -313,7 +328,8 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
           fup_enabled: type === 'pppoe' ? fupEnabled : false,
           fup_action: type === 'pppoe' ? fupAction : 'speed',
           fup_profile: (type === 'pppoe' && fupProfile) ? fupProfile.trim() : null,
-          fup_speed: (type === 'pppoe' && fupSpeed) ? fupSpeed.trim() : '1M/1M'
+          fup_speed: (type === 'pppoe' && fupSpeed) ? fupSpeed.trim() : '1M/1M',
+          auto_create_router_ids: selectedRouterIds
         })
       });
 
@@ -321,6 +337,7 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
       if (data.success) {
         setToastMsg({ type: 'success', text: data.message || `Paket "${name}" berhasil dibuat!` });
         setShowAddModal(false);
+        setSelectedRouterIds([]);
         resetForm();
         fetchPackages();
       } else {
@@ -360,6 +377,10 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
     setValidityValid(true);
     setGracePeriodValid(true);
     setUptimeValid(true);
+    const linkedIds = allRouterProfiles
+      .filter(p => p.package_id === pkg.id && p.is_active !== false)
+      .map(p => p.router_id);
+    setSelectedRouterIds(Array.from(new Set(linkedIds)));
     setShowEditModal(true);
   };
 
@@ -416,7 +437,8 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
           fup_enabled: type === 'pppoe' ? fupEnabled : false,
           fup_action: type === 'pppoe' ? fupAction : 'speed',
           fup_profile: (type === 'pppoe' && fupProfile) ? fupProfile.trim() : null,
-          fup_speed: (type === 'pppoe' && fupSpeed) ? fupSpeed.trim() : '1M/1M'
+          fup_speed: (type === 'pppoe' && fupSpeed) ? fupSpeed.trim() : '1M/1M',
+          auto_create_router_ids: selectedRouterIds
         })
       });
 
@@ -425,8 +447,16 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
         setToastMsg({ type: 'success', text: data.message || `Paket "${name}" berhasil diperbarui!` });
         setShowEditModal(false);
         setEditingPackage(null);
+        setSelectedRouterIds([]);
         resetForm();
         fetchPackages();
+        try {
+          const pRes = await fetch(`${apiUrl}/api/router-profiles`);
+          const pData = await parseJsonResponse(pRes);
+          if (pData.success && Array.isArray(pData.profiles)) {
+            setAllRouterProfiles(pData.profiles);
+          }
+        } catch (_) {}
       } else {
         setToastMsg({ type: 'error', text: data.message || 'Gagal memperbarui paket.' });
       }
@@ -1140,6 +1170,60 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
                 </div>
               )}
 
+              {/* OPSIONAL: BUAT PROFIL MIKROTIK OTOMATIS DI ROUTER */}
+              {routersList.length > 0 && (
+                <div className="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-indigo-900">
+                        Buat Profil MikroTik Otomatis (Opsional)
+                      </p>
+                      <p className="text-[10px] text-indigo-700/80">
+                        Centang router jika ingin langsung membuat &amp; menghubungkan profil ke MikroTik. Bisa juga dibuat manual nanti di menu Profil Router.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedRouterIds(
+                          selectedRouterIds.length === routersList.length ? [] : routersList.map(r => r.id)
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 shrink-0 cursor-pointer"
+                    >
+                      {selectedRouterIds.length === routersList.length ? 'Kosongkan' : 'Pilih Semua'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {routersList.map(r => {
+                      const checked = selectedRouterIds.includes(r.id);
+                      return (
+                        <label
+                          key={r.id}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                            checked
+                              ? 'bg-white border-indigo-500 text-indigo-950 shadow-2xs'
+                              : 'bg-white/60 border-indigo-100 text-slate-700 hover:border-indigo-300'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedRouterIds(prev =>
+                                prev.includes(r.id) ? prev.filter(id => id !== r.id) : [...prev, r.id]
+                              )
+                            }
+                            className="rounded border-indigo-300 text-indigo-600"
+                          />
+                          <span className="font-bold truncate">{r.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 shrink-0">
                 <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2.5 text-xs font-bold text-slate-500 hover:bg-slate-50 rounded-xl cursor-pointer">Batal</button>
                 <button type="submit" disabled={submitLoading} className="px-5 py-2.5 text-xs font-bold text-white bg-[#2563EB] hover:bg-blue-700 rounded-xl shadow-md cursor-pointer flex items-center gap-2">
@@ -1502,6 +1586,60 @@ export default function PackageManagement({ profile, t, onLogout }: PackageManag
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all"
                     />
                     <span className="text-[10px] text-slate-400 mt-1 block">Kosongkan jika unlimited</span>
+                  </div>
+                </div>
+              )}
+
+              {/* OPSIONAL: BUAT PROFIL MIKROTIK OTOMATIS DI ROUTER */}
+              {routersList.length > 0 && (
+                <div className="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-indigo-900">
+                        Buat Profil MikroTik Otomatis (Opsional)
+                      </p>
+                      <p className="text-[10px] text-indigo-700/80">
+                        Centang router jika ingin langsung membuat &amp; menghubungkan profil ke MikroTik. Bisa juga dibuat manual nanti di menu Profil Router.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedRouterIds(
+                          selectedRouterIds.length === routersList.length ? [] : routersList.map(r => r.id)
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 shrink-0 cursor-pointer"
+                    >
+                      {selectedRouterIds.length === routersList.length ? 'Kosongkan' : 'Pilih Semua'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {routersList.map(r => {
+                      const checked = selectedRouterIds.includes(r.id);
+                      return (
+                        <label
+                          key={r.id}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                            checked
+                              ? 'bg-white border-indigo-500 text-indigo-950 shadow-2xs'
+                              : 'bg-white/60 border-indigo-100 text-slate-700 hover:border-indigo-300'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedRouterIds(prev =>
+                                prev.includes(r.id) ? prev.filter(id => id !== r.id) : [...prev, r.id]
+                              )
+                            }
+                            className="rounded border-indigo-300 text-indigo-600"
+                          />
+                          <span className="font-bold truncate">{r.name}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               )}
