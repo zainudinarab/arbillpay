@@ -4441,7 +4441,8 @@ export async function getRouterHotspotSettingJs(req: Request, res: Response) {
  */
 export async function deployHotspotPortalToMikrotik(req: Request, res: Response) {
   const { id } = req.params;
-  const { target_dir, activate_profile = true } = req.body || {};
+  const { target_dir, template_folder = 'arbill1', activate_profile = true } = req.body || {};
+  const cleanTemplateFolder = String(template_folder || 'arbill1').trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'arbill1';
 
   let conn: any = null;
   try {
@@ -4465,7 +4466,7 @@ export async function deployHotspotPortalToMikrotik(req: Request, res: Response)
     });
     await conn.connect();
 
-    // 1. Deteksi apakah router menggunakan prefix flash/ dan daftar hotspot profile
+    // 1. Deteksi prefix storage (disk1/ atau flash/) dan daftar hotspot profile
     let hsProfiles: any[] = [];
     try {
       hsProfiles = await conn.write('/ip/hotspot/profile/print');
@@ -4473,20 +4474,28 @@ export async function deployHotspotPortalToMikrotik(req: Request, res: Response)
       hsProfiles = [];
     }
 
-    let usesFlash = false;
+    let storagePrefix = '';
     if (Array.isArray(hsProfiles)) {
-      usesFlash = hsProfiles.some((p: any) => String(p['html-directory'] || '').startsWith('flash/'));
+      const diskProf = hsProfiles.find((p: any) => String(p['html-directory'] || '').startsWith('disk1/'));
+      const flashProf = hsProfiles.find((p: any) => String(p['html-directory'] || '').startsWith('flash/'));
+      if (diskProf) storagePrefix = 'disk1/';
+      else if (flashProf) storagePrefix = 'flash/';
     }
-    if (!usesFlash) {
+    if (!storagePrefix) {
       try {
-        const files = await conn.write('/file/print', ['?name=flash']);
-        if (Array.isArray(files) && files.length > 0) usesFlash = true;
+        const diskFiles = await conn.write('/file/print', ['?name=disk1']);
+        if (Array.isArray(diskFiles) && diskFiles.length > 0) {
+          storagePrefix = 'disk1/';
+        } else {
+          const flashFiles = await conn.write('/file/print', ['?name=flash']);
+          if (Array.isArray(flashFiles) && flashFiles.length > 0) storagePrefix = 'flash/';
+        }
       } catch (_) {}
     }
 
     let baseDir = String(target_dir || '').trim().replace(/^\/+|\/+$/g, '');
     if (!baseDir) {
-      baseDir = usesFlash ? 'flash/hotspot-arbill' : 'hotspot-arbill';
+      baseDir = `${storagePrefix}${cleanTemplateFolder}`;
     }
 
     const staticFiles = [

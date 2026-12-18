@@ -83,6 +83,7 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          template_folder: deployModalTemplate?.folder || 'arbill1',
           target_dir: deployTargetDir.trim() || undefined,
           activate_profile: deployActivateProfile
         })
@@ -312,16 +313,38 @@ export default function HotspotPortalPage({ profile, t, onLogout }: HotspotPorta
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">Folder Tujuan di MikroTik (Opsional):</label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {[
+                    { label: 'Otomatis', val: '' },
+                    { label: `disk1/${deployModalTemplate.folder}`, val: `disk1/${deployModalTemplate.folder}` },
+                    { label: `flash/${deployModalTemplate.folder}`, val: `flash/${deployModalTemplate.folder}` },
+                    { label: deployModalTemplate.folder, val: deployModalTemplate.folder }
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      disabled={deployLoading}
+                      onClick={() => setDeployTargetDir(opt.val)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border cursor-pointer transition-all ${
+                        deployTargetDir === opt.val
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
                   value={deployTargetDir}
                   onChange={(e) => setDeployTargetDir(e.target.value)}
                   disabled={deployLoading}
-                  placeholder="Otomatis: hotspot-arbill atau flash/hotspot-arbill"
+                  placeholder={`Otomatis: disk1/${deployModalTemplate.folder} / flash/${deployModalTemplate.folder} / ${deployModalTemplate.folder}`}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 outline-none focus:border-sky-500"
                 />
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Kosongkan agar Arbill otomatis mendeteksi penyimpanan <code className="bg-slate-100 px-1 rounded">flash/</code> di MikroTik.
+                  Default otomatis mendeteksi <code className="bg-slate-100 px-1 rounded">disk1/</code> atau <code className="bg-slate-100 px-1 rounded">flash/</code> dan memakai nama folder template (<code className="bg-slate-100 px-1 rounded">{deployModalTemplate.folder}</code>).
                 </p>
               </div>
 
