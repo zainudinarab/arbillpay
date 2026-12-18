@@ -57,6 +57,15 @@ const PORTAL_TEMPLATES: PortalTemplateItem[] = [
     description: 'Gradasi emerald & teal modern yang segar, ringan, dan profesional untuk RT/RW Net & perkantoran.',
     previewPage: 'login.html',
     features: ['Aksen Emerald & Teal Modern', 'Fungsi Lengkap Voucher, Member & Lintas Server', 'Daftar Voucher Live, QR Scanner & Jadwal Sholat']
+  },
+  {
+    id: 'arbill5',
+    folder: 'arbill5',
+    name: 'Portal Arbill v5 — Split Modern SaaS',
+    badge: 'Split Cerah + FAB',
+    description: 'Layout 2 kolom terang bersih (Cloud Indigo SaaS) tanpa jadwal sholat: login 3 mode di kiri, voucher live di kanan, dan tombol Scan QR mengambang (FAB) di HP.',
+    previewPage: 'login.html',
+    features: ['Tema Terang Split 2 Kolom (Tanpa Jadwal Sholat)', '3 Mode Login (Voucher / Member / Lintas Server)', 'Tombol Scan QR Melayang (FAB) di HP & Etalase Voucher']
   }
 ];
 
