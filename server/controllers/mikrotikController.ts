@@ -4530,7 +4530,7 @@ export async function deployHotspotPortalToMikrotik(req: Request, res: Response)
     const failedFiles: Array<{ file: string; error: string }> = [];
 
     for (const relPath of staticFiles) {
-      const fileUrl = `${billingServerUrl}/hotspot-templates/arbill1/${relPath}`;
+      const fileUrl = `${billingServerUrl}/hotspot-templates/${cleanTemplateFolder}/${relPath}`;
       const dstPath = `${baseDir}/${relPath}`;
       try {
         const fetchParams = [`=url=${fileUrl}`, `=dst-path=${dstPath}`, `=mode=${fetchMode}`];

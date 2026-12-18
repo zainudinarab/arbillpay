@@ -25,11 +25,38 @@ const PORTAL_TEMPLATES: PortalTemplateItem[] = [
   {
     id: 'arbill1',
     folder: 'arbill1',
-    name: 'Portal Arbill v1 (arbill1)',
-    badge: 'Direkomendasikan',
-    description: 'Paket lengkap portal hotspot MikroTik: halaman login (Voucher, Member, Lintas Server), halaman daftar voucher (vocher.html), halaman status, QR scanner, dan theme switcher (Cyber/Gold/Light).',
+    name: 'Portal Arbill v1 — Cyber Dark',
+    badge: 'Reguler (Default)',
+    description: 'Tampilan gelap modern bergaya cyber dengan aksen biru-indigo, cocok untuk hotspot malam & gaming.',
     previewPage: 'login.html',
-    features: ['3 Tab Login (Voucher / Member / Lintas Server)', 'Halaman Daftar Voucher Live (vocher.html) & Status', 'Jadwal Sholat, QR Scanner & Theme Switcher']
+    features: ['3 Tab Login (Voucher / Member / Lintas Server)', 'Daftar Voucher Live (vocher.html) & Status', 'Jadwal Sholat, QR Scanner & Theme Switcher']
+  },
+  {
+    id: 'arbill2',
+    folder: 'arbill2',
+    name: 'Portal Arbill v2 — Minimalist Light',
+    badge: 'Terang Minimalis',
+    description: 'Tema terang bersih bergaya minimalis modern (putih & biru), nyaman dibaca di luar ruangan / siang hari.',
+    previewPage: 'login.html',
+    features: ['Desain Terang Bersih & Kontras Tinggi', 'Fungsi Lengkap Voucher, Member & Lintas Server', 'Daftar Voucher Live, QR Scanner & Jadwal Sholat']
+  },
+  {
+    id: 'arbill3',
+    folder: 'arbill3',
+    name: 'Portal Arbill v3 — Pro Gold Luxury',
+    badge: 'Pro Elegan',
+    description: 'Nuansa hitam obsidian & emas mewah bergaya VIP untuk cafe, hotel, pondok, atau area premium.',
+    previewPage: 'login.html',
+    features: ['Aksen Emas Eksklusif & Elegan', 'Fungsi Lengkap Voucher, Member & Lintas Server', 'Daftar Voucher Live, QR Scanner & Jadwal Sholat']
+  },
+  {
+    id: 'arbill4',
+    folder: 'arbill4',
+    name: 'Portal Arbill v4 — Emerald Modern',
+    badge: 'Modern Segar',
+    description: 'Gradasi emerald & teal modern yang segar, ringan, dan profesional untuk RT/RW Net & perkantoran.',
+    previewPage: 'login.html',
+    features: ['Aksen Emerald & Teal Modern', 'Fungsi Lengkap Voucher, Member & Lintas Server', 'Daftar Voucher Live, QR Scanner & Jadwal Sholat']
   }
 ];
 
