@@ -206,7 +206,7 @@ export default function CustomerPortal({
   const [durationFilter, setDurationFilter] = useState<'all' | '1h' | '3h' | '1d' | '7d' | '30d'>('all');
   const [showVoucherSayaModal, setShowVoucherSayaModal] = useState(false);
   const [showSpeedtestModal, setShowSpeedtestModal] = useState(false);
-  const [voucherModalTab, setVoucherModalTab] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired' | 'active' | 'used'>('all');
+  const [voucherModalTab, setVoucherModalTab] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired' | 'active' | 'used'>('ready');
   const [voucherHistoryFilter, setVoucherHistoryFilter] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired'>('all');
   const [showLanggananModal, setShowLanggananModal] = useState(false);
   const [showTagihanModal, setShowTagihanModal] = useState(false);
@@ -5706,7 +5706,7 @@ export default function CustomerPortal({
                         handleClosePaymentModal();
                         setActiveTab('buy');
                         fetchMyPurchasedVouchers();
-                        setVoucherModalTab('all');
+                        setVoucherModalTab('ready');
                         setShowVoucherSayaModal(true);
                       }}
                       className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl cursor-pointer"
@@ -6289,19 +6289,13 @@ export default function CustomerPortal({
         const usedExpiredList = localPurchasedVouchers.filter((v: any) => classifyVoucherState(v) === 'used_expired');
 
         let displayedList: any[] = [];
-        if (voucherModalTab === 'ready' || voucherModalTab === 'active') {
-          displayedList = readyList;
-        } else if (voucherModalTab === 'used_active') {
+        if (voucherModalTab === 'used_active') {
           displayedList = usedActiveList;
-        } else if (voucherModalTab === 'exhausted') {
-          displayedList = exhaustedList;
-        } else if (voucherModalTab === 'used_expired') {
-          displayedList = usedExpiredList;
-        } else if (voucherModalTab === 'used') {
-          displayedList = [...usedActiveList, ...exhaustedList, ...usedExpiredList];
+        } else if (voucherModalTab === 'used_expired' || voucherModalTab === 'exhausted') {
+          displayedList = [...exhaustedList, ...usedExpiredList];
         } else {
-          // 'all'
-          displayedList = [...readyList, ...usedActiveList, ...exhaustedList, ...usedExpiredList];
+          // Default: Belum Terpakai
+          displayedList = readyList;
         }
 
         return (
@@ -6348,65 +6342,45 @@ export default function CustomerPortal({
               </div>
 
               {/* Filter Tabs Header */}
-              <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-slate-800/60 bg-slate-950/40 shrink-0 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                <button
-                  type="button"
-                  onClick={() => setVoucherModalTab('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    voucherModalTab === 'all'
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                  }`}
-                >
-                  <span>Semua ({localPurchasedVouchers.length})</span>
-                </button>
+              <div className="px-3 sm:px-6 pt-3 pb-2 border-b border-slate-800/60 bg-slate-950/40 shrink-0 grid grid-cols-3 sm:flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setVoucherModalTab('ready')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    voucherModalTab === 'ready' || voucherModalTab === 'active'
+                  className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
+                    voucherModalTab === 'ready' || voucherModalTab === 'active' || voucherModalTab === 'all'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-emerald-400/80 hover:text-emerald-300 hover:bg-slate-800/50'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Belum Terpakai ({readyList.length})</span>
+                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span className="sm:hidden">Siap Pakai ({readyList.length})</span>
+                  <span className="hidden sm:inline">Belum Terpakai ({readyList.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setVoucherModalTab('used_active')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
                     voucherModalTab === 'used_active'
                       ? 'bg-cyan-600 text-white shadow-sm'
                       : 'text-cyan-400 hover:text-cyan-300 hover:bg-slate-800/50'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                  <span>Masih Aktif ({usedActiveList.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVoucherModalTab('exhausted')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    voucherModalTab === 'exhausted'
-                      ? 'bg-amber-600 text-white shadow-sm'
-                      : 'text-amber-400 hover:text-amber-300 hover:bg-slate-800/50'
-                  }`}
-                >
-                  <Database className="w-3 h-3 text-amber-400" />
-                  <span>Kuota / Uptime Habis ({exhaustedList.length})</span>
+                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-cyan-400 animate-ping shrink-0" />
+                  <span className="sm:hidden">Aktif ({usedActiveList.length})</span>
+                  <span className="hidden sm:inline">Sedang Aktif ({usedActiveList.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setVoucherModalTab('used_expired')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    voucherModalTab === 'used_expired'
+                  className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
+                    voucherModalTab === 'used_expired' || voucherModalTab === 'exhausted'
                       ? 'bg-rose-900/80 text-rose-200 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                   }`}
                 >
-                  <XCircle className="w-3 h-3 text-rose-400" />
-                  <span>Expired Waktu ({usedExpiredList.length})</span>
+                  <XCircle className="w-3 h-3 text-rose-400 shrink-0" />
+                  <span className="sm:hidden">Habis ({exhaustedList.length + usedExpiredList.length})</span>
+                  <span className="hidden sm:inline">Expired / Kuota Habis ({exhaustedList.length + usedExpiredList.length})</span>
                 </button>
               </div>
 
@@ -6436,7 +6410,7 @@ export default function CustomerPortal({
                     <p className="text-xs text-slate-400 font-bold">Tidak ada voucher dalam tab ini</p>
                     <button
                       type="button"
-                      onClick={() => setVoucherModalTab('all')}
+                      onClick={() => setVoucherModalTab('ready')}
                       className="text-xs text-indigo-400 hover:underline cursor-pointer font-bold"
                     >
                       Tampilkan Semua Voucher
