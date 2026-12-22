@@ -2663,7 +2663,7 @@ export default function CustomerPortal({
             <div className="relative flex items-center justify-between pb-5 border-b border-white/10 gap-3">
               <div className="flex items-center gap-3">
                 {/* Gold Simulated EMV Chip */}
-                <div className="w-11 h-8 rounded-lg bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 p-0.5 shadow-md flex items-center justify-center border border-amber-300/80">
+                <div className="w-9 h-7 sm:w-11 sm:h-8 rounded-lg bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 p-0.5 shadow-md flex items-center justify-center border border-amber-300/80 shrink-0">
                   <div className="w-full h-full rounded border border-amber-700/40 grid grid-cols-2 gap-0.5 p-0.5 opacity-90">
                     <div className="border border-amber-900/40 rounded-xs"></div>
                     <div className="border border-amber-900/40 rounded-xs"></div>
@@ -2672,18 +2672,18 @@ export default function CustomerPortal({
                   </div>
                 </div>
                 {/* Contactless Waves */}
-                <Wifi className="w-5 h-5 rotate-90 text-emerald-400 opacity-80" />
-                <div className="flex flex-col">
-                  <span className="text-[11px] font-black tracking-wider bg-gradient-to-r from-amber-300 via-emerald-300 to-teal-200 bg-clip-text text-transparent uppercase flex items-center gap-1">
+                <Wifi className="hidden sm:block w-5 h-5 rotate-90 text-emerald-400 opacity-80 shrink-0" />
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[10px] sm:text-[11px] font-black tracking-wide sm:tracking-wider bg-gradient-to-r from-amber-300 via-emerald-300 to-teal-200 bg-clip-text text-transparent uppercase flex items-center gap-1 whitespace-nowrap">
                     👑 ARABPAY WALLET PRO
                   </span>
-                  <span className="text-[9px] text-slate-400 font-mono">PLATINUM MEMBER</span>
+                  <span className="text-[9px] text-slate-400 font-mono whitespace-nowrap">PLATINUM MEMBER</span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="px-2.5 py-1 bg-emerald-500/20 border border-emerald-500/40 rounded-full flex items-center gap-1.5 text-[10px] font-extrabold text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="px-2 sm:px-2.5 py-1 bg-emerald-500/20 border border-emerald-500/40 rounded-full flex items-center gap-1.5 text-[10px] font-extrabold text-emerald-300 whitespace-nowrap shrink-0">
+                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                   <span>SSE LIVE</span>
                 </div>
                 <button
