@@ -450,30 +450,45 @@ export default function CustomerPortal({
     return unpaidInvoices.reduce((acc: number, inv: any) => acc + Number(inv.amount || 0), 0);
   }, [unpaidInvoices]);
 
+  // Helper label durasi dinamis dari paket yang tersedia
+  const getPackageDurationLabel = (pkg: any): string => {
+    const parsedV = parseIso8601(pkg.validity_iso);
+    if (parsedV && parsedV.human && parsedV.human !== '-') {
+      return parsedV.human.trim();
+    }
+    if (pkg.validity_value) {
+      const u = String(pkg.validity_unit || '').toLowerCase();
+      const label = u.includes('month') || u.includes('bulan') || u === 'm'
+        ? 'Bulan'
+        : u.includes('week') || u.includes('minggu') || u === 'w'
+        ? 'Minggu'
+        : u.includes('day') || u.includes('hari') || u === 'd'
+        ? 'Hari'
+        : u.includes('min') || u.includes('menit')
+        ? 'Menit'
+        : 'Jam';
+      return `${pkg.validity_value} ${label}`;
+    }
+    return 'Lainnya';
+  };
+
+  // Daftar filter durasi dinamis berdasarkan paket yang benar-benar ada
+  const availableDurationFilters = useMemo(() => {
+    const seen = new Map<string, string>();
+    (voucherGroups || []).forEach((pkg: any) => {
+      const label = getPackageDurationLabel(pkg);
+      if (label && !seen.has(label)) {
+        seen.set(label, label);
+      }
+    });
+    const list = Array.from(seen.values()).map((label) => ({ id: label, label }));
+    return [{ id: 'all', label: 'Semua Paket' }, ...list];
+  }, [voucherGroups]);
+
   // Filter durasi voucher hotspot
   const matchesDuration = (pkg: any, filter: string) => {
     if (filter === 'all') return true;
-    const name = (pkg.package_name || pkg.profile_name || pkg.name || '').toLowerCase();
-    const parsedV = parseIso8601(pkg.validity_iso);
-    const val = Number(parsedV.val || pkg.validity_value || 0);
-    const unit = (parsedV.unit || pkg.validity_unit || '').toLowerCase();
-
-    if (filter === '1h') {
-      return (val === 1 && (unit.includes('h') || unit.includes('jam'))) || name.includes('1 jam') || name.includes('1jam') || name.includes('1 hour');
-    }
-    if (filter === '3h') {
-      return (val === 3 && (unit.includes('h') || unit.includes('jam'))) || name.includes('3 jam') || name.includes('3jam') || name.includes('3 hour');
-    }
-    if (filter === '1d') {
-      return (val === 1 && (unit.includes('d') || unit.includes('hari') || unit.includes('day'))) || (val === 24 && (unit.includes('h') || unit.includes('jam'))) || name.includes('1 hari') || name.includes('1hari') || name.includes('24 jam') || name.includes('1 day');
-    }
-    if (filter === '7d') {
-      return (val === 7 && (unit.includes('d') || unit.includes('hari') || unit.includes('day'))) || name.includes('7 hari') || name.includes('minggu') || name.includes('week');
-    }
-    if (filter === '30d') {
-      return (val === 30 && (unit.includes('d') || unit.includes('hari') || unit.includes('day'))) || name.includes('30 hari') || name.includes('bulan') || name.includes('month');
-    }
-    return true;
+    return getPackageDurationLabel(pkg) === filter;
   };
 
   const filteredVoucherGroups = useMemo(() => {
@@ -3616,16 +3631,10 @@ export default function CustomerPortal({
                         </span>
                       </div>
 
-                      {/* Filter Durasi Paket (Wrap ke bawah jika di layar HP tidak cukup) */}
+                      {/* Filter Durasi Paket Dinamis berdasarkan paket yang tersedia */}
+                      {availableDurationFilters.length > 1 && (
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-1">
-                        {[
-                          { id: 'all', label: 'Semua Paket' },
-                          { id: '1h', label: '1 Jam' },
-                          { id: '3h', label: '3 Jam' },
-                          { id: '1d', label: '1 Hari' },
-                          { id: '7d', label: '7 Hari' },
-                          { id: '30d', label: '30 Hari' }
-                        ].map((btn) => (
+                        {availableDurationFilters.map((btn) => (
                           <button
                             key={btn.id}
                             type="button"
@@ -3640,6 +3649,7 @@ export default function CustomerPortal({
                           </button>
                         ))}
                       </div>
+                      )}
 
                       {voucherLoading ? (
                         <div className="py-16 text-center text-slate-500 flex flex-col items-center gap-3">
