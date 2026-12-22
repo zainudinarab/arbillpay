@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="pragma" content="no-cache">
+  <meta http-equiv="expires" content="-1">
+  <title>Kesalahan Koneksi - WiFi Hotspot</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="setting.js"></script>
+</head>
+<body>
+
+  <!-- Dynamic Floating Orbs Background -->
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+
+  <div class="wrapper">
+
+    <!-- Header -->
+    <div class="brand-header">
+      <div class="brand-icon" style="background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); box-shadow: 0 0 25px rgba(239, 68, 68, 0.45);">
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="#ffffff">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+        </svg>
+      </div>
+      <h1 class="brand-title">TERJADI KESALAHAN</h1>
+      <div class="brand-subtitle" id="brand-subtitle-display">
+        Tidak dapat memproses permintaan koneksi Anda
+      </div>
+    </div>
+
+    <!-- Alert Box -->
+    <div class="alert alert-danger" style="margin-bottom: 24px; padding: 14px 16px; border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.5;">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink: 0;">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+      </svg>
+      <div style="font-weight: 600;">$(error)</div>
+    </div>
+
+    <!-- Help Info -->
+    <div class="status-card" style="margin-bottom: 20px; font-size: 0.85rem; line-height: 1.6; color: var(--text-secondary);">
+      <p style="margin-bottom: 8px;"><strong>💡 Tips Pemecahan Masalah:</strong></p>
+      <ul style="padding-left: 18px; margin: 0;">
+        <li>Periksa kembali huruf besar/kecil Kode Voucher atau Password Anda.</li>
+        <li>Pastikan masa aktif atau kuota paket voucher Anda belum habis.</li>
+        <li>Pastikan voucher tidak sedang aktif dipakai di perangkat lain.</li>
+      </ul>
+    </div>
+
+    <!-- Action Buttons -->
+    <a href="$(link-login)" class="btn-submit" style="text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/>
+      </svg>
+      <span>KEMBALI KE HALAMAN LOGIN</span>
+    </a>
+
+    <a id="btn-wa-support" href="#" target="_blank" class="btn-trial" style="margin-top: 12px; border-color: rgba(37, 211, 102, 0.4); color: #25d366; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-weight: 600;">
+      <span>📲 Hubungi Bantuan WhatsApp Admin</span>
+    </a>
+
+    <!-- Footer -->
+    <div class="footer-text" style="margin-top: 24px;">
+      <strong id="footer-brand">WiFi ARABPAY Hotspot Digital</strong><br>
+      Bantuan Pelanggan WhatsApp: <strong id="footer-wa">0812-3456-7890</strong>
+    </div>
+
+  </div>
+
+  <script>
+    (function() {
+      var cfg = window.APP_CONFIG || {};
+      if (cfg.BRAND_NAME) {
+        document.title = 'Kesalahan Koneksi - ' + cfg.BRAND_NAME;
+        var ftBrand = document.getElementById('footer-brand');
+        if (ftBrand) ftBrand.innerText = cfg.BRAND_NAME + ' Hotspot Digital';
+      }
+      var waAdmin = (cfg.WHATSAPP_ADMIN || '6281234567890').replace(/[^0-9]/g, '');
+      var waDisplay = cfg.WHATSAPP_DISPLAY || '0812-3456-7890';
+      var ftWa = document.getElementById('footer-wa');
+      if (ftWa) ftWa.innerText = waDisplay;
+
+      var waBtn = document.getElementById('btn-wa-support');
+      if (waBtn) {
+        var text = encodeURIComponent('Halo Admin ' + (cfg.BRAND_NAME || 'WiFi ARABPAY') + ', saya mengalami kendala login hotspot: "$(error)"');
+        waBtn.href = 'https://wa.me/' + waAdmin + '?text=' + text;
+      }
+    })();
+  </script>
+
+</body>
+</html>

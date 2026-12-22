@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="pragma" content="no-cache" />
+  <meta http-equiv="expires" content="0" />
+  <title>Login WiFi — Arbill5 Split Modern</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="setting.js"></script>
+</head>
+<body>
+  $(if chap-id)
+  <form name="sendin" action="$(if ssl == 'yes')$(link-ssl-login-only)$(else)$(link-login-only)$(endif)" method="post" style="display:none">
+    <input type="hidden" name="username" />
+    <input type="hidden" name="password" />
+    <input type="hidden" name="dst" value="$(link-orig)" />
+    <input type="hidden" name="popup" value="true" />
+  </form>
+  $(endif)
+
+  <script src="js/md5.js"></script>
+
+  <div class="bento-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-logo" id="brand-initial">A</div>
+        <div>
+          <div class="brand-name" id="brand-title">WIFI ARABPAY</div>
+          <div class="brand-sub" id="brand-sub">High-Speed Hotspot Access</div>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill"><span class="dot-live"></span> Hotspot Online</span>
+        <span class="pill" id="router-pill">Router Ready</span>
+      </div>
+    </header>
+
+    <!-- 2-Column Split Grid -->
+    <main class="split-grid">
+      <!-- Left: 3-Mode Login -->
+      <section class="panel">
+        <div class="panel-head">
+          <h1 class="panel-title">Masuk ke Internet</h1>
+          <p class="panel-desc">Pilih metode login: Kode Voucher, Member, atau Lintas Server.</p>
+        </div>
+
+        <div id="custom-alert" class="alert-box">
+          <span>⚠️</span>
+          <span id="custom-alert-text"></span>
+        </div>
+
+        $(if error)
+        <div id="mk-error-box" class="alert-box" style="display:flex;">
+          <span>⚠️</span>
+          <span id="mk-error-text">$(error)</span>
+        </div>
+        $(endif)
+
+        <div class="tab-group">
+          <button type="button" class="tab-btn active" data-tab="voucher" onclick="switchTab('voucher')">Voucher</button>
+          <button type="button" class="tab-btn" data-tab="member" onclick="switchTab('member')">Member</button>
+          <button type="button" class="tab-btn" data-tab="roaming" onclick="switchTab('roaming')">Lintas Server</button>
+        </div>
+
+        <form name="login" action="$(if ssl == 'yes')$(link-ssl-login-only)$(else)$(link-login-only)$(endif)" method="post" onsubmit="return doLogin();">
+          <input type="hidden" name="dst" value="$(link-orig)" />
+          <input type="hidden" name="popup" value="true" />
+          <input type="hidden" name="username" />
+          <input type="hidden" name="password" />
+
+          <!-- Mode 1: Voucher -->
+          <div id="form-voucher">
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="voucher">Kode Voucher</label>
+                <button type="button" class="btn-mini" onclick="pasteTo('voucher')">📋 Paste</button>
+              </div>
+              <input type="text" id="voucher" name="voucher" class="input-box" placeholder="Masukkan kode voucher" autocomplete="off" oninput="formatCodeInput(this)" autofocus />
+            </div>
+          </div>
+
+          <!-- Mode 2: Member -->
+          <div id="form-member" style="display:none;">
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="username_input">Username Member</label>
+                <button type="button" class="btn-mini" onclick="pasteTo('username_input')">📋 Paste</button>
+              </div>
+              <input type="text" id="username_input" name="username_input" class="input-box" placeholder="Username pelanggan" autocomplete="off" />
+            </div>
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="password_input">Password</label>
+              </div>
+              <input type="password" id="password_input" name="password_input" class="input-box" placeholder="Password pelanggan" />
+            </div>
+          </div>
+
+          <!-- Mode 3: Lintas Server -->
+          <div id="form-roaming" style="display:none;">
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="roaming_code">Kode Voucher / Username (Server Lain)</label>
+                <button type="button" class="btn-mini" onclick="pasteTo('roaming_code')">📋 Paste</button>
+              </div>
+              <input type="text" id="roaming_code" name="roaming_code" class="input-box" placeholder="Masukkan kode dari router lain" autocomplete="off" oninput="formatCodeInput(this)" />
+              <p class="helper-note">Pindah dari router lain? Sistem akan memindahkan akses &amp; sisa waktu Anda otomatis ke router ini.</p>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit" class="btn-primary">HUBUNGKAN SEKARANG →</button>
+        </form>
+
+        <div class="quick-row">
+          <a id="qr-scanner-link" href="https://arbill.arabpay.my.id/myqr/" class="btn-ghost qr-inline-btn">📷 Scan QR Voucher</a>
+          <a href="vocher.html" class="btn-ghost">🎫 Halaman Paket</a>
+        </div>
+      </section>
+
+      <!-- Right: Live Voucher Catalog -->
+      <section class="panel">
+        <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <h2 class="panel-title">Pilihan Paket Voucher</h2>
+            <p class="panel-desc" id="pkg-sync-info">Memuat daftar paket resmi dari server billing...</p>
+          </div>
+          <button type="button" class="btn-mini" onclick="loadLiveVouchers()">🔄 Muat Ulang</button>
+        </div>
+
+        <div id="voucher-list" class="voucher-grid">
+          <div style="grid-column:1/-1;text-align:center;padding:30px 10px;color:#94a3b8;font-size:0.82rem;">
+            Menghubungkan ke server paket...
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      Butuh bantuan atau beli manual? Hubungi Admin: <a id="wa-link" href="#">WhatsApp Admin</a>
+    </footer>
+  </div>
+
+  <!-- Mobile Floating Action Button (Scan QR) -->
+  <a id="qr-scanner-fab" href="https://arbill.arabpay.my.id/myqr/" class="qr-fab" aria-label="Scan QR Voucher">📷 <span>Scan QR</span></a>
+
+  <script>
+    var currentTab = 'voucher';
+
+    function showError(msg) {
+      var box = document.getElementById('custom-alert');
+      var txt = document.getElementById('custom-alert-text');
+      if (box && txt) {
+        txt.innerText = msg;
+        box.style.display = 'flex';
+        try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(e) {}
+      } else {
+        alert(msg);
+      }
+    }
+
+    function hideError() {
+      var box = document.getElementById('custom-alert');
+      if (box) box.style.display = 'none';
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      hideError();
+      var btns = document.querySelectorAll('.tab-btn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('active', btns[i].getAttribute('data-tab') === tab);
+      }
+      document.getElementById('form-voucher').style.display = tab === 'voucher' ? 'block' : 'none';
+      document.getElementById('form-member').style.display = tab === 'member' ? 'block' : 'none';
+      document.getElementById('form-roaming').style.display = tab === 'roaming' ? 'block' : 'none';
+      var focusId = tab === 'voucher' ? 'voucher' : (tab === 'member' ? 'username_input' : 'roaming_code');
+      var el = document.getElementById(focusId);
+      if (el) el.focus();
+    }
+
+    function formatCodeInput(el) {
+      if (!el) return;
+      var cfg = window.APP_CONFIG || {};
+      var vCase = (cfg.VOUCHER_CASE || 'lowercase').toLowerCase();
+      var s = el.selectionStart, e = el.selectionEnd;
+      if (vCase === 'lowercase') el.value = el.value.toLowerCase();
+      if (vCase === 'uppercase') el.value = el.value.toUpperCase();
+      try { el.setSelectionRange(s, e); } catch(err) {}
+    }
+
+    function pasteTo(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(function(t) {
+          el.value = (t || '').trim();
+          formatCodeInput(el);
+        }).catch(function() { el.focus(); });
+      } else {
+        el.focus();
+      }
+    }
+
+    function doLogin() {
+      hideError();
+      var form = document.login;
+      var cfg = window.APP_CONFIG || {};
+      var vCase = (cfg.VOUCHER_CASE || 'lowercase').toLowerCase();
+      var billingUrl = (cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '');
+      var routerId = (cfg.ROUTER_ID || 'DESKTOP-AUTJKVA').trim();
+
+      if (currentTab === 'voucher') {
+        var code = (document.getElementById('voucher').value || '').trim();
+        if (vCase === 'lowercase') code = code.toLowerCase();
+        if (vCase === 'uppercase') code = code.toUpperCase();
+        if (!code) { showError('Silakan masukkan Kode Voucher Anda.'); return false; }
+        form.username.value = code;
+        form.password.value = code;
+      } else if (currentTab === 'member') {
+        var u = (document.getElementById('username_input').value || '').trim();
+        var p = document.getElementById('password_input').value || '';
+        if (!u || !p) { showError('Username dan Password wajib diisi.'); return false; }
+        form.username.value = u;
+        form.password.value = p;
+      } else if (currentTab === 'roaming') {
+        var rCode = (document.getElementById('roaming_code').value || '').trim();
+        if (vCase === 'lowercase') rCode = rCode.toLowerCase();
+        if (vCase === 'uppercase') rCode = rCode.toUpperCase();
+        if (!rCode) { showError('Silakan masukkan Kode Voucher atau Username Anda.'); return false; }
+
+        var btn = document.getElementById('btn-submit');
+        var origText = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = 'MENYINKRONKAN SERVER...';
+
+        fetch(billingUrl + '/api/vouchers/roaming-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: rCode,
+            router_id: routerId,
+            router_identity: '$(identity)',
+            server_name: '$(server-name)'
+          })
+        })
+          .then(function(res) {
+            return res.text().then(function(txt) {
+              var parsed = null;
+              try { parsed = txt ? JSON.parse(txt) : null; } catch(e) {}
+              return { ok: res.ok, status: res.status, data: parsed };
+            });
+          })
+          .then(function(result) {
+            if (!result.ok || !result.data || !result.data.success) {
+              var msg = (result.data && result.data.message) ? result.data.message : ('Error HTTP ' + result.status);
+              throw new Error(msg);
+            }
+            btn.innerText = result.data.message || 'Menghubungkan...';
+            var u = result.data.username || rCode;
+            var p = result.data.password || u;
+            form.username.value = u;
+            form.password.value = p;
+            submitMikrotik(u, p);
+          })
+          .catch(function(err) {
+            btn.disabled = false;
+            btn.innerText = origText;
+            var m = (err && err.message) ? err.message : 'Gagal menghubungi server Arbill.';
+            if (/Failed to fetch|NetworkError|Load failed/i.test(m)) {
+              m = 'Tidak dapat terhubung ke server Arbill (' + billingUrl + '). Pastikan domain Arbill sudah masuk Walled Garden.';
+            }
+            showError(m);
+          });
+        return false;
+      }
+
+      submitMikrotik(form.username.value, form.password.value);
+      return false;
+    }
+
+    function submitMikrotik(u, p) {
+      if (document.sendin && typeof hex_md5 === 'function') {
+        document.sendin.username.value = u;
+        document.sendin.password.value = hex_md5('$(chap-id)' + p + '$(chap-challenge)');
+        document.sendin.submit();
+      } else {
+        document.login.submit();
+      }
+    }
+
+    function formatIso(iso) {
+      if (!iso) return 'Bebas';
+      var m = String(iso).match(/^P(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/i);
+      if (!m) return iso;
+      var out = [];
+      if (m[1]) out.push(m[1] + ' Bln');
+      if (m[2]) out.push(m[2] + ' Mgg');
+      if (m[3]) out.push(m[3] + ' Hari');
+      if (m[4]) out.push(m[4] + ' Jam');
+      if (m[5]) out.push(m[5] + ' Mnt');
+      return out.join(' ') || iso;
+    }
+
+    function buyPackage(pkgId) {
+      var cfg = window.APP_CONFIG || {};
+      var billingUrl = (cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '');
+      var routerId = (cfg.ROUTER_ID || 'DESKTOP-AUTJKVA').trim();
+      var url = billingUrl + '/#/portal?buy_package_id=' + encodeURIComponent(pkgId || '') + '&router_id=' + encodeURIComponent(routerId);
+      window.location.href = url;
+    }
+
+    function renderVouchers(list) {
+      var wrap = document.getElementById('voucher-list');
+      if (!wrap) return;
+      if (!list || list.length === 0) {
+        wrap.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:28px 10px;color:#94a3b8;font-size:0.82rem;">Belum ada paket voucher aktif untuk router ini.</div>';
+        return;
+      }
+      var html = '';
+      list.forEach(function(pkg) {
+        var name = pkg.package_name || pkg.name || 'Paket Voucher';
+        var price = 'Rp ' + Math.round(Number(pkg.effective_price || pkg.price || 0)).toLocaleString('id-ID');
+        var speed = pkg.rate_limit || pkg.speed || 'Unlimited';
+        var aktif = formatIso(pkg.validity_iso || pkg.validity || 'P1D');
+        var pakai = pkg.uptime_limit ? formatIso(pkg.uptime_limit) : 'Bebas Pakai';
+        var pid = pkg.package_id || pkg.id || '';
+        html += '<div class="v-card">' +
+          '<div class="v-top">' +
+            '<div class="v-name">' + name + '</div>' +
+            '<span class="v-speed">' + speed + '</span>' +
+          '</div>' +
+          '<div class="v-meta">' +
+            '<span>⏳ Aktif: ' + aktif + '</span>' +
+            '<span>⏱️ Pakai: ' + pakai + '</span>' +
+          '</div>' +
+          '<div class="v-bottom">' +
+            '<div class="v-price">' + price + '</div>' +
+            '<button type="button" class="v-buy" onclick="buyPackage(\'' + pid + '\')">Beli →</button>' +
+          '</div>' +
+        '</div>';
+      });
+      wrap.innerHTML = html;
+    }
+
+    function loadLiveVouchers() {
+      var cfg = window.APP_CONFIG || {};
+      var billingUrl = (cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '');
+      var routerId = (cfg.ROUTER_ID || 'DESKTOP-AUTJKVA').trim();
+      var info = document.getElementById('pkg-sync-info');
+      if (info) info.innerText = 'Memuat paket untuk router ' + routerId + '...';
+
+      fetch(billingUrl + '/api/vouchers/available?router_id=' + encodeURIComponent(routerId), { cache: 'no-cache' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          var pkgs = (d && (d.packages || d.groups || d.ondemand)) || [];
+          renderVouchers(pkgs);
+          if (info) info.innerText = pkgs.length + ' paket tersedia untuk ' + routerId;
+          try { localStorage.setItem('arbill_vouchers_cache', JSON.stringify(pkgs)); } catch(e) {}
+        })
+        .catch(function() {
+          try {
+            var cached = JSON.parse(localStorage.getItem('arbill_vouchers_cache') || '[]');
+            if (cached.length > 0) {
+              renderVouchers(cached);
+              if (info) info.innerText = 'Menampilkan cache lokal (' + cached.length + ' paket)';
+              return;
+            }
+          } catch(e) {}
+          if (cfg.FEATURES && cfg.FEATURES.ENABLE_FALLBACK_PACKAGES === true && Array.isArray(cfg.FALLBACK_PACKAGES)) {
+            renderVouchers(cfg.FALLBACK_PACKAGES);
+            if (info) info.innerText = 'Mode offline (paket cadangan)';
+          } else {
+            renderVouchers([]);
+            if (info) info.innerText = 'Server billing belum terjangkau (cek Walled Garden).';
+          }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var cfg = window.APP_CONFIG || {};
+      var brand = cfg.BRAND_NAME || 'WIFI ARABPAY';
+      document.getElementById('brand-title').innerText = brand;
+      document.getElementById('brand-initial').innerText = brand.charAt(0).toUpperCase();
+      if (cfg.BRAND_SUBTITLE) document.getElementById('brand-sub').innerText = cfg.BRAND_SUBTITLE;
+      document.getElementById('router-pill').innerText = cfg.ROUTER_ID || 'MikroTik';
+      var billingUrl = (cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '');
+      document.getElementById('qr-scanner-link').setAttribute('href', billingUrl + '/myqr/');
+      var qrFab = document.getElementById('qr-scanner-fab');
+      if (qrFab) qrFab.setAttribute('href', billingUrl + '/myqr/');
+      var wa = cfg.WHATSAPP_ADMIN || '6281234567890';
+      var waEl = document.getElementById('wa-link');
+      waEl.setAttribute('href', 'https://wa.me/' + wa);
+      waEl.innerText = cfg.WHATSAPP_DISPLAY || wa;
+
+      var mkErr = document.getElementById('mk-error-text');
+      if (mkErr && (mkErr.textContent.indexOf('$(' + 'error)') !== -1 || !mkErr.textContent.trim())) {
+        var box = document.getElementById('mk-error-box');
+        if (box) box.style.display = 'none';
+      }
+
+      loadLiveVouchers();
+    });
+  </script>
+</body>
+</html>

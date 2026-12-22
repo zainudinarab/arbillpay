@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="pragma" content="no-cache">
+  <meta http-equiv="expires" content="0">
+  <title>Pilihan Paket Voucher - WiFi ARABPAY</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="setting.js"></script>
+  <script src="js/jsQR.min.js" defer></script>
+  <style>
+    /* Dedicated Page Container for Vocher */
+    .vocher-page-container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 14px 90px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .vocher-header-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .vocher-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .btn-back-login {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f8fafc;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn-back-login:hover {
+      background: rgba(6, 182, 212, 0.2);
+      border-color: var(--accent-cyan);
+      color: #38bdf8;
+      transform: translateX(-2px);
+    }
+
+    .vocher-title-main {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.3;
+    }
+
+    .vocher-title-sub {
+      font-size: 0.8rem;
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Grid of packages */
+    .vocher-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .vocher-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 900px) {
+      .vocher-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+      }
+    }
+
+    /* Package Card in Dedicated Page */
+    .vocher-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      transition: all 0.25s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .vocher-card:hover {
+      background: rgba(15, 23, 42, 0.9);
+      border-color: var(--accent-cyan);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 25px rgba(6, 182, 212, 0.25);
+    }
+
+    .vocher-badge {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: linear-gradient(135deg, #ef4444 0%, #f59e0b 100%);
+      color: #ffffff;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .vocher-name {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 8px;
+      padding-right: 50px;
+      line-height: 1.3;
+    }
+
+    .vocher-meta-box {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .vocher-meta-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.74rem;
+      color: #cbd5e1;
+    }
+
+    .vocher-meta-row strong {
+      color: #38bdf8;
+    }
+
+    .vocher-desc {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+      margin-bottom: 14px;
+      min-height: 28px;
+    }
+
+    .vocher-price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.1);
+      padding-top: 10px;
+    }
+
+    .vocher-price-label {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+    }
+
+    .vocher-price-amount {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #fbbf24;
+      text-shadow: 0 2px 8px rgba(251, 191, 36, 0.3);
+    }
+
+    .vocher-btn-buy {
+      width: 100%;
+      background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.86rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(6, 182, 212, 0.35);
+      text-decoration: none;
+    }
+
+    .vocher-btn-buy:hover {
+      background: linear-gradient(135deg, #0891b2 0%, #2563eb 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px rgba(6, 182, 212, 0.5);
+    }
+
+    .vocher-btn-buy:active {
+      transform: scale(0.97);
+    }
+
+    /* Live sync status tag */
+    .sync-status-tag {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body class="has-bottom-nav">
+
+  <!-- Dynamic Floating Orbs Background -->
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+
+  <div class="vocher-page-container">
+
+    <!-- Top Branding & Navigation Header -->
+    <div class="vocher-header-box">
+      <div class="vocher-top-row">
+        <a href="login.html" class="btn-back-login">
+          <span>⬅</span> Kembali ke Login
+        </a>
+        <div class="theme-switcher-btns">
+          <button type="button" class="theme-btn active" onclick="setTheme('cyber', this)" title="Tema Cyber Dark">🌙</button>
+          <button type="button" class="theme-btn" onclick="setTheme('gold', this)" title="Tema Gold Luxury">👑</button>
+          <button type="button" class="theme-btn" onclick="setTheme('light', this)" title="Tema Terang">☀️</button>
+        </div>
+      </div>
+
+      <div class="vocher-title-main">
+        <span>📋</span> Pilihan Paket Voucher Internet
+      </div>
+      <div class="vocher-title-sub">
+        <span>⚡</span> Koneksi Super Cepat &amp; Stabil • Pembelian Online Otomatis
+      </div>
+
+      <!-- Live Sync Info -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+        <span class="sync-status-tag">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-text">Voucher Tersimpan di Browser (Instan)</span>
+        </span>
+        <button type="button" onclick="refreshVouchersLive()" style="background: none; border: none; color: var(--accent-cyan); font-size: 0.72rem; cursor: pointer; text-decoration: underline; font-weight: 700;">
+          🔄 Perbarui Paket
+        </button>
+      </div>
+    </div>
+
+    <!-- Notice Penjelasan Istilah Paket (Masa Aktif vs Masa Pakai) -->
+    <button type="button" class="pkg-guide-notice-bar" onclick="openPackageGuideModal()">
+      <span class="pkg-guide-notice-icon">💡</span>
+      <span class="pkg-guide-notice-text">Bingung beda <strong>Masa Aktif</strong> &amp; <strong>Masa Pakai</strong>? Klik di sini untuk penjelasannya</span>
+      <span class="pkg-guide-notice-arrow">➔</span>
+    </button>
+
+    <!-- Flash Sale Live Header Banner (Jika Ada) -->
+    <div id="flash-sale-banner" class="flash-sale-banner" style="display:none; margin-bottom: 14px;">
+      <div class="fs-banner-left">
+        <span class="fs-icon">⚡</span>
+        <div>
+          <div id="fs-banner-title" class="fs-banner-title">FLASH SALE SPESIAL!</div>
+          <div id="fs-banner-sub" class="fs-banner-sub">Diskon paket terbatas</div>
+        </div>
+      </div>
+      <div id="fs-banner-timer" class="fs-banner-timer">
+        ⏱ 00:00:00
+      </div>
+    </div>
+
+    <!-- Container Grid Daftar Paket Voucher -->
+    <div class="vocher-grid" id="packages-container">
+      <!-- 1. Voucher Hotspot 3 Jam Tes -->
+      <div class="vocher-card">
+        <div>
+          <div class="vocher-name">Voucher Hotspot 3 Jam Tes</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>30 Mnt</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>1 Hari</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>Unlimited</strong></span>
+          </div>
+          <div class="vocher-desc">Akses internet tanpa batas kuota (Full Unlimited)</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 2.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Voucher Hotspot 3 Jam Tes', 'Rp 2.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Voucher Hotspot 3 Jam -->
+      <div class="vocher-card">
+        <div>
+          <div class="vocher-name">Voucher Hotspot 3 Jam</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>1 Hari</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>3 Jam</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>Unlimited</strong></span>
+          </div>
+          <div class="vocher-desc">Akses internet tanpa batas kuota (Full Unlimited)</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 3.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Voucher Hotspot 3 Jam', 'Rp 3.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Hotspot Kuota 1 GB -->
+      <div class="vocher-card">
+        <div>
+          <div class="vocher-name">Hotspot Kuota 1 GB</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>7 Hari</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>Bebas Pakai</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>1 GB</strong></span>
+          </div>
+          <div class="vocher-desc">Kuota Data 1 GB full speed</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 3.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Hotspot Kuota 1 GB', 'Rp 3.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4. Paket 1 hari -->
+      <div class="vocher-card">
+        <div>
+          <div class="vocher-name">Paket 1 hari</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>13 Jam</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>3 Jam</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>Unlimited</strong></span>
+          </div>
+          <div class="vocher-desc">Akses internet harian stabil &amp; hemat</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 3.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Paket 1 hari', 'Rp 3.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5. Voucher 5000 Agen -->
+      <div class="vocher-card">
+        <span class="vocher-badge">POPULER</span>
+        <div>
+          <div class="vocher-name">Voucher 5000 Agen</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>1 Hari</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>12 Jam</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>Unlimited</strong></span>
+          </div>
+          <div class="vocher-desc">Paket favorit streaming lancar tanpa batas kuota</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 5.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Voucher 5000 Agen', 'Rp 5.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 6. Voucher 24 Jam 1.5M -->
+      <div class="vocher-card">
+        <div>
+          <div class="vocher-name">Voucher 24 Jam 1.5M</div>
+          <div class="vocher-meta-box">
+            <span class="vocher-meta-row">⏳ Masa Aktif: <strong>1 Hari</strong></span>
+            <span class="vocher-meta-row">⏱️ Masa Pakai: <strong>Bebas Pakai</strong></span>
+            <span class="vocher-meta-row">📦 Kuota Data: <strong>Unlimited</strong></span>
+          </div>
+          <div class="vocher-desc">Aktif full 24 jam bebas pakai seharian</div>
+        </div>
+        <div>
+          <div class="vocher-price-row">
+            <span class="vocher-price-label">Tarif Voucher:</span>
+            <span class="vocher-price-amount">Rp 7.000</span>
+          </div>
+          <button type="button" class="vocher-btn-buy" onclick="orderPkgDirect('Voucher 24 Jam 1.5M', 'Rp 7.000')">
+            <span>🛒 Beli Sekarang</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Information -->
+    <div style="text-align: center; margin-top: 24px; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.6;">
+      <strong style="color: #fff;" id="footer-brand">WiFi ARABPAY Hotspot Digital</strong><br>
+      Pusat Bantuan WhatsApp: <strong style="color: var(--accent-cyan);" id="footer-wa">0812-3456-7890</strong>
+    </div>
+
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MOBILE BOTTOM NAVIGATION BAR: TAB KIRI MENJADI "LOGIN"         -->
+  <!-- ============================================================== -->
+  <div class="bottom-nav-bar">
+
+    <!-- Tab 1: KEMBALI KE LOGIN (Sebelumnya 'Paket', kini jadi 'Login'!) -->
+    <a href="login.html" class="nav-item" id="nav-item-login" title="Kembali ke Halaman Login Hotspot">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
+      </svg>
+      <span>Login</span>
+    </a>
+
+    <!-- Tab 2: CENTER PROMINENT FAB SCAN BUTTON (ARBILL CYBER SCANNER) -->
+    <div class="fab-scan-wrapper">
+      <a href="javascript:void(0)" id="fab-scan-link" class="fab-scan-btn" onclick="return handleFabScanClick(event)" title="Scan QR & Barcode Voucher">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm9.5-6.5v3h-3v-3h3M20 5h-6v6h6V5zm-6 8h1.5v1.5H14V13zm1.5 1.5H17V16h-1.5v-1.5zM14 16h1.5v1.5H14V16zm3-1.5H18.5V16H17v-1.5zm0 3h1.5V19H17v-1.5zm-1.5 0H17V20h-1.5v-1.5zm3-3H20V16h-1.5v-1.5zm0 3H20V19h-1.5v-1.5zM20 20h-1.5v-1.5H20V20zM3 3h4V1H1v6h2V3zm18-2h-4v2h4v4h2V1h-2zm2 18h-2v4h-4v2h6v-6zM3 17H1v6h6v-2H3v-4z"/>
+        </svg>
+      </a>
+      <span class="fab-scan-label">SCAN</span>
+    </div>
+
+    <!-- Tab 3: BANTUAN WHATSAPP / FAQ -->
+    <button type="button" class="nav-item" id="nav-item-help" onclick="openHelpModal()" title="Panduan & Bantuan">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.04-.42 1.99-1.07 2.75z"/>
+      </svg>
+      <span>Bantuan</span>
+    </button>
+
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL: PANDUAN PENJELASAN ISTILAH PAKET                        -->
+  <!-- ============================================================== -->
+  <div id="package-guide-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('package-guide-modal')">
+    <div class="modal-card modal-card-guide">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 1.3rem;">💡</span>
+          <div>
+            <div class="modal-title">Panduan Istilah Paket</div>
+            <div style="font-size: 0.74rem; color: var(--accent-cyan); margin-top: 2px;">Pahami sebelum memilih voucher WiFi</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close-modal" onclick="closeModal('package-guide-modal')">✕</button>
+      </div>
+
+      <div class="guide-modal-body">
+        <!-- Item 1: Masa Aktif -->
+        <div class="guide-item-card">
+          <div class="guide-item-header">
+            <span class="guide-item-badge badge-aktif">⏳ Masa Aktif</span>
+            <span class="guide-item-sub">Masa Berlaku Voucher</span>
+          </div>
+          <div class="guide-item-desc">
+            Jangka waktu berlakunya voucher dihitung sejak <strong>pertama kali login</strong>. Jika waktu ini habis, voucher akan kadaluwarsa (hangus).
+          </div>
+          <div class="guide-item-example">
+            <span>📌 Contoh:</span> <strong>Aktif 1 Hari (24 Jam)</strong>. Voucher tetap bisa dipakai sampai batas 24 jam ke depan.
+          </div>
+        </div>
+
+        <!-- Item 2: Masa Pakai -->
+        <div class="guide-item-card">
+          <div class="guide-item-header">
+            <span class="guide-item-badge badge-pakai">⏱️ Masa Pakai</span>
+            <span class="guide-item-sub">Total Waktu Online (Limit Uptime)</span>
+          </div>
+          <div class="guide-item-desc">
+            Total lama waktu internet terhubung. Anda bisa <strong>menjeda / disconnect</strong> jika sedang tidak dipakai, dan sisa waktu tidak berkurang selama masih dalam Masa Aktif.
+          </div>
+          <div class="guide-item-example">
+            <span>📌 Contoh:</span> <strong>Pakai 3 Jam</strong>. Anda bisa online 1 jam pagi dan 2 jam malam (total 3 jam pemakaian).
+          </div>
+        </div>
+
+        <!-- Item 3: Kuota Data -->
+        <div class="guide-item-card">
+          <div class="guide-item-header">
+            <span class="guide-item-badge badge-kuota">📦 Kuota Data</span>
+            <span class="guide-item-sub">Volume Akses Download &amp; Upload</span>
+          </div>
+          <div class="guide-item-desc">
+            Batas volume transfer data. Jika tertulis <strong>Unlimited</strong>, Anda bebas streaming video, download, dan sosmed tanpa batasan kuota GB!
+          </div>
+        </div>
+
+        <!-- Kesimpulan Ringkas -->
+        <div class="guide-summary-box">
+          <div class="guide-summary-title">🎯 Kesimpulan Praktis:</div>
+          <div class="guide-summary-text">
+            Paket <strong>3 JAM (Aktif 1 Hari, Kuota Unlimited)</strong> artinya Anda mendapatkan jatah online total <strong>3 jam</strong>, bebas dipakai kapan saja dalam rentang waktu <strong>24 jam</strong> tanpa batas kuota data.
+          </div>
+        </div>
+
+        <button type="button" class="btn-submit" style="margin-top: 8px; width: 100%; padding: 10px; font-size: 0.84rem;" onclick="closeModal('package-guide-modal')">
+          👍 Saya Mengerti
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive FAQ / Help Modal -->
+  <div id="help-modal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">Panduan & Bantuan</div>
+        <button class="btn-close-modal" onclick="closeModal('help-modal')">✕</button>
+      </div>
+      <div style="font-size:0.85rem; color:var(--text-secondary); line-height:1.6;">
+        <p style="margin-bottom:10px;"><strong>1. Cara Beli Voucher:</strong><br>Pilih paket voucher yang diinginkan lalu tekan tombol <strong>Beli Sekarang</strong> untuk melakukan pembayaran instan melalui QRIS atau E-Wallet.</p>
+        <p style="margin-bottom:10px;"><strong>2. Cara Login:</strong><br>Setelah mendapatkan kode voucher, klik tab <strong>Login</strong> di kiri bawah untuk memasukkan kode voucher atau tekan tombol <strong>SCAN</strong>.</p>
+        <p style="margin-bottom:12px;"><strong>3. Hubungi Admin:</strong><br>Jika membutuhkan bantuan langsung, silakan hubungi CS kami melalui WhatsApp.</p>
+        <button type="button" class="btn-submit" style="width: 100%; padding: 10px; font-size: 0.85rem; background: #25d366; color: #fff;" onclick="orderHelpWA()">
+          💬 Chat WhatsApp Admin
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- REALTIME CAMERA BARCODE & QR SCANNER MODAL                     -->
+  <!-- ============================================================== -->
+  <div id="qr-scan-modal" class="scanner-modal">
+    <div class="scanner-header">
+      <div class="scanner-title">
+        <span>📷 Scan QR / Barcode</span>
+      </div>
+      <div class="scanner-tools">
+        <button type="button" class="scanner-tool-btn" onclick="stopBarcodeScanner()" title="Tutup Scanner" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #ef4444;">✕</button>
+      </div>
+    </div>
+    <div class="scanner-viewport">
+      <video id="scanner-video" playsinline autoplay muted></video>
+      <div class="scan-viewfinder">
+        <div class="scan-corner tl"></div>
+        <div class="scan-corner tr"></div>
+        <div class="scan-corner bl"></div>
+        <div class="scan-corner br"></div>
+        <div class="scan-laser"></div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; align-items: center; width: 100%;">
+      <div class="scanner-hint">
+        Arahkan kamera ke <strong>Barcode atau QR Code</strong> voucher WiFi Anda.
+      </div>
+      <button type="button" class="btn-submit" style="width: 100%; max-width: 360px; margin-top: 8px; font-size: 0.82rem; background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);" onclick="handleFabScanClick(event)">
+        🌐 Buka ARBILL CYBER SCANNER
+      </button>
+    </div>
+  </div>
+
+  <script>
+    var CFG = window.APP_CONFIG || {};
+
+    // Helper formatting durasi ISO
+    function formatIsoDuration(iso) {
+      if (!iso || typeof iso !== 'string') return '';
+      var s = iso.trim().toUpperCase();
+      if (!s.startsWith('P')) {
+        var clean = s.replace(/W/g, ' Minggu ').replace(/D/g, ' Hari ').replace(/H/g, ' Jam ').replace(/M/g, ' Menit ').replace(/S/g, ' Detik');
+        return clean.trim();
+      }
+      var m = s.match(/P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?/);
+      if (!m) return iso;
+      var yrs = parseInt(m[1] || 0, 10);
+      var mos = parseInt(m[2] || 0, 10);
+      var wks = parseInt(m[3] || 0, 10);
+      var dys = parseInt(m[4] || 0, 10);
+      var hrs = parseInt(m[5] || 0, 10);
+      var mns = parseInt(m[6] || 0, 10);
+      var parts = [];
+      if (yrs > 0) parts.push(yrs + ' Thn');
+      if (mos > 0) parts.push(mos + ' Bln');
+      if (wks > 0) parts.push(wks + ' Minggu');
+      if (dys > 0) parts.push(dys + ' Hari');
+      if (hrs > 0) parts.push(hrs + ' Jam');
+      if (mns > 0) parts.push(mns + ' Mnt');
+      return parts.join(' ') || iso;
+    }
+
+    function getPackageMeta(pkg) {
+      var masaAktif = '';
+      if (pkg.validity_iso) masaAktif = formatIsoDuration(pkg.validity_iso);
+      else if (pkg.validity) masaAktif = formatIsoDuration(pkg.validity);
+
+      var masaPakai = '';
+      if (pkg.uptime_limit && String(pkg.uptime_limit).trim() !== '') {
+        masaPakai = formatIsoDuration(pkg.uptime_limit);
+      }
+
+      var kuota = 'Unlimited';
+      if (pkg.quota_mb && Number(pkg.quota_mb) > 0) {
+        var qmb = Number(pkg.quota_mb);
+        kuota = qmb >= 1024 ? ((qmb / 1024).toFixed(qmb % 1024 === 0 ? 0 : 1) + ' GB') : (qmb + ' MB');
+      } else if (pkg.quota && String(pkg.quota).trim() !== '') {
+        kuota = String(pkg.quota);
+      }
+
+      if (!masaAktif && !masaPakai) {
+        var n = (pkg.package_name || pkg.name || '').toUpperCase();
+        if (n.indexOf('JAM') !== -1 || n.indexOf('HARI') !== -1 || n.indexOf('BULAN') !== -1) {
+          masaAktif = pkg.package_name || pkg.name;
+          masaPakai = masaAktif;
+        } else {
+          masaAktif = '1 Hari';
+          masaPakai = 'Bebas Pakai';
+        }
+      } else if (masaAktif && !masaPakai) {
+        masaPakai = 'Bebas Pakai';
+      } else if (!masaAktif && masaPakai) {
+        masaAktif = masaPakai;
+      }
+
+      return {
+        aktif: masaAktif || '1 Hari',
+        pakai: masaPakai || 'Bebas Pakai',
+        kuota: kuota || 'Unlimited'
+      };
+    }
+
+    // Helper ekstrak paket dari berbagai struktur respon
+    function extractPackages(data) {
+      if (!data) return [];
+      if (Array.isArray(data)) return data;
+      if (data.packages && Array.isArray(data.packages) && data.packages.length > 0) return data.packages;
+      if (data.groups && Array.isArray(data.groups) && data.groups.length > 0) return data.groups;
+      var list = [];
+      if (data.ondemand && Array.isArray(data.ondemand)) list = list.concat(data.ondemand);
+      if (data.pregenerated && Array.isArray(data.pregenerated)) list = list.concat(data.pregenerated);
+      return list;
+    }
+
+    // Ambil data cache lokal browser (Instan 0 ms)
+    function getLocalCache() {
+      try {
+        var r1 = localStorage.getItem('arbill_vouchers_cache');
+        if (r1) {
+          var p1 = JSON.parse(r1);
+          var res1 = extractPackages(p1);
+          if (res1 && res1.length > 0) return res1;
+        }
+      } catch(e) {}
+      try {
+        var r2 = localStorage.getItem('arbill_cached_packages');
+        if (r2) {
+          var p2 = JSON.parse(r2);
+          var res2 = extractPackages(p2);
+          if (res2 && res2.length > 0) return res2;
+        }
+      } catch(e) {}
+      return null;
+    }
+
+    // Render kartu paket ke DOM
+    function renderPackagesList(packages) {
+      if (!packages || !packages.length) return;
+      var container = document.getElementById('packages-container');
+      if (!container) return;
+
+      var html = '';
+      packages.forEach(function(pkg, idx) {
+        var name = pkg.package_name || pkg.name || 'Paket Voucher';
+        var numPrice = Number(pkg.effective_price || pkg.price || 0);
+        var priceText = 'Rp ' + Math.round(numPrice).toLocaleString('id-ID');
+        var badgeText = pkg.badge || (pkg.is_flash_sale ? 'FLASH SALE' : (idx === 1 ? 'POPULER' : ''));
+        var badgeHtml = badgeText ? ('<span class="vocher-badge">' + badgeText + '</span>') : '';
+        var meta = getPackageMeta(pkg);
+        var desc = pkg.description || pkg.desc || ('Akses internet tanpa batas kuota (Full Unlimited)');
+        var pkgId = pkg.package_id || pkg.id || '';
+
+        html += '<div class="vocher-card">' +
+          badgeHtml +
+          '<div>' +
+            '<div class="vocher-name">' + name + '</div>' +
+            '<div class="vocher-meta-box">' +
+              '<span class="vocher-meta-row">⏳ Masa Aktif: <strong>' + meta.aktif + '</strong></span>' +
+              '<span class="vocher-meta-row">⏱️ Masa Pakai: <strong>' + meta.pakai + '</strong></span>' +
+              '<span class="vocher-meta-row">📦 Kuota Data: <strong>' + meta.kuota + '</strong></span>' +
+            '</div>' +
+            '<div class="vocher-desc">' + desc + '</div>' +
+          '</div>' +
+          '<div>' +
+            '<div class="vocher-price-row">' +
+              '<span class="vocher-price-label">Tarif Voucher:</span>' +
+              '<span class="vocher-price-amount">' + priceText + '</span>' +
+            '</div>' +
+            '<button type="button" class="vocher-btn-buy" onclick="orderPkgDirect(\'' + name.replace(/'/g, "\\'") + '\', \'' + priceText + '\', \'' + pkgId + '\')">' +
+              '<span>🛒 Beli Sekarang</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+      });
+
+      container.innerHTML = html;
+    }
+
+    // Buka Halaman Billing ArbilBaru & Langsung Munculkan Pembelian Paket Terpilih
+    function orderPkgDirect(name, price, packageId, flashSaleId) {
+      var billingBase = (window.APP_CONFIG && window.APP_CONFIG.BILLING_URL ? window.APP_CONFIG.BILLING_URL : (CFG.BILLING_URL || '')).replace(/\/+$/, '');
+      if (!billingBase) return;
+      var url = billingBase + '/#/portal';
+      var params = [];
+      if (packageId) {
+        params.push('buy_package_id=' + encodeURIComponent(packageId));
+      }
+      if (flashSaleId) {
+        params.push('flash_sale_id=' + encodeURIComponent(flashSaleId));
+      }
+      var cfg = window.APP_CONFIG || {};
+      var rId = (cfg.ROUTER_ID || CFG.ROUTER_ID || 'DESKTOP-AUTJKVA').trim();
+      if (rId) {
+        params.push('router_id=' + encodeURIComponent(rId));
+      }
+      if (params.length > 0) {
+        url += '?' + params.join('&');
+      }
+      window.location.href = url;
+    }
+
+    // Modal Control
+    function openPackageGuideModal() {
+      var m = document.getElementById('package-guide-modal');
+      if (m) m.classList.add('active');
+    }
+    function openHelpModal() {
+      var m = document.getElementById('help-modal');
+      if (m) m.classList.add('active');
+    }
+    function closeModal(id) {
+      var m = document.getElementById(id);
+      if (m) m.classList.remove('active');
+    }
+    function orderHelpWA() {
+      var cfg = window.APP_CONFIG || {};
+      var waNum = (cfg.WHATSAPP_ADMIN || '6281234567890').replace(/[^0-9]/g, '');
+      var brand = cfg.BRAND_NAME || 'WiFi ARABPAY';
+      var msg = encodeURIComponent("Halo Admin " + brand + ", saya butuh bantuan terkait voucher WiFi.");
+      window.location.href = "https://wa.me/" + waNum + "?text=" + msg;
+    }
+
+    // FAB Scanner Handler
+    function handleFabScanClick(e) {
+      if (e) e.preventDefault();
+      var cfg = window.APP_CONFIG || {};
+      var scannerUrl = cfg.QR_SCANNER_URL || ((cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '') + '/myqr/');
+      window.location.href = scannerUrl;
+      return false;
+    }
+
+    // Theme Switcher
+    function setTheme(theme, btn) {
+      document.querySelectorAll('.theme-btn').forEach(function(b) { b.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      document.body.className = 'has-bottom-nav';
+      if (theme === 'gold') document.body.classList.add('theme-gold');
+      if (theme === 'light') document.body.classList.add('theme-light');
+      try { localStorage.setItem('arbill_theme', theme); } catch(e) {}
+    }
+
+    // Fetch live dari API Billing
+    function refreshVouchersLive() {
+      var syncDot = document.getElementById('sync-dot');
+      var syncText = document.getElementById('sync-text');
+      if (syncDot) syncDot.style.background = '#06b6d4';
+      if (syncText) syncText.innerText = 'Menghubungi server...';
+
+      var cfg = window.APP_CONFIG || {};
+      var billingUrl = (cfg.BILLING_URL || 'https://arbill.arabpay.my.id').replace(/\/+$/, '');
+      var routerId = (cfg.ROUTER_ID || 'DESKTOP-AUTJKVA').trim();
+      var targetUrl = billingUrl + '/api/vouchers/available?router_id=' + encodeURIComponent(routerId);
+
+      fetch(targetUrl, { method: 'GET', cache: 'no-cache' })
+        .then(function(res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(data) {
+          var pkgs = extractPackages(data);
+          if (pkgs && pkgs.length > 0) {
+            renderPackagesList(pkgs);
+            try {
+              localStorage.setItem('arbill_vouchers_cache', JSON.stringify(pkgs));
+              localStorage.setItem('arbill_cached_packages', JSON.stringify(data));
+            } catch(e) {}
+            if (syncDot) syncDot.style.background = '#10b981';
+            if (syncText) syncText.innerText = 'Paket Diperbarui (' + pkgs.length + ' Paket)';
+          } else {
+            if (syncDot) syncDot.style.background = '#f59e0b';
+            if (syncText) syncText.innerText = 'Data siap (Standar)';
+          }
+        })
+        .catch(function(err) {
+          if (syncDot) syncDot.style.background = '#10b981';
+          if (syncText) syncText.innerText = 'Menggunakan Cache Browser';
+        });
+    }
+
+    // Inisialisasi saat DOM siap
+    document.addEventListener('DOMContentLoaded', function() {
+      // 1. Terapkan tema tersimpan
+      var savedTheme = localStorage.getItem('arbill_theme') || 'cyber';
+      setTheme(savedTheme);
+
+      // 2. Terapkan konfigurasi brand & footer
+      var cfg = window.APP_CONFIG || {};
+      if (cfg.BRAND_NAME) {
+        document.title = 'Pilihan Paket Voucher - ' + cfg.BRAND_NAME;
+        var fb = document.getElementById('footer-brand');
+        if (fb) fb.innerText = cfg.BRAND_NAME + ' Hotspot Digital';
+      }
+      if (cfg.WHATSAPP_DISPLAY) {
+        var fw = document.getElementById('footer-wa');
+        if (fw) fw.innerText = cfg.WHATSAPP_DISPLAY;
+      }
+
+      // 3. Render instan dari LocalStorage (0 ms)
+      var localPkgs = getLocalCache();
+      if (localPkgs && localPkgs.length > 0) {
+        renderPackagesList(localPkgs);
+      }
+
+      // 4. Background live sync
+      refreshVouchersLive();
+    });
+  </script>
+</body>
+</html>
