@@ -451,6 +451,31 @@ export default function CustomerPortal({
   }, [unpaidInvoices]);
 
   // Helper label durasi dinamis dari paket yang tersedia
+  const [selectedRouterFilter, setSelectedRouterFilter] = useState<string>(() => {
+    const rid = (getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router') || '').trim();
+    return rid || 'all';
+  });
+
+  const hasUrlRouterId = Boolean((getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router') || '').trim());
+
+  const availableRouters = useMemo(() => {
+    const map = new Map<string, string>();
+    (voucherGroups || []).forEach((pkg: any) => {
+      const rid = String(pkg.router_id || '').trim();
+      if (!rid) return;
+      if (!map.has(rid)) {
+        const label = String(pkg.router_name || pkg.dns_name || pkg.isp_name || rid).trim();
+        map.set(rid, label);
+      }
+    });
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [voucherGroups]);
+
+  const routerFilteredVoucherGroups = useMemo(() => {
+    if (selectedRouterFilter === 'all' || availableRouters.length <= 1) return voucherGroups;
+    return voucherGroups.filter((pkg: any) => String(pkg.router_id || '').trim().toLowerCase() === selectedRouterFilter.toLowerCase());
+  }, [voucherGroups, selectedRouterFilter, availableRouters.length]);
+
   const getPackageDurationLabel = (pkg: any): string => {
     const parsedV = parseIso8601(pkg.validity_iso);
     if (parsedV && parsedV.human && parsedV.human !== '-') {
@@ -475,7 +500,7 @@ export default function CustomerPortal({
   // Daftar filter durasi dinamis berdasarkan paket yang benar-benar ada
   const availableDurationFilters = useMemo(() => {
     const seen = new Map<string, string>();
-    (voucherGroups || []).forEach((pkg: any) => {
+    (routerFilteredVoucherGroups || []).forEach((pkg: any) => {
       const label = getPackageDurationLabel(pkg);
       if (label && !seen.has(label)) {
         seen.set(label, label);
@@ -483,7 +508,7 @@ export default function CustomerPortal({
     });
     const list = Array.from(seen.values()).map((label) => ({ id: label, label }));
     return [{ id: 'all', label: 'Semua Paket' }, ...list];
-  }, [voucherGroups]);
+  }, [routerFilteredVoucherGroups]);
 
   // Filter durasi voucher hotspot
   const matchesDuration = (pkg: any, filter: string) => {
@@ -492,8 +517,8 @@ export default function CustomerPortal({
   };
 
   const filteredVoucherGroups = useMemo(() => {
-    return voucherGroups.filter((pkg: any) => matchesDuration(pkg, durationFilter));
-  }, [voucherGroups, durationFilter]);
+    return routerFilteredVoucherGroups.filter((pkg: any) => matchesDuration(pkg, durationFilter));
+  }, [routerFilteredVoucherGroups, durationFilter]);
 
   // --- INITIAL & LIVE REALTIME DATA (Langsung dari PostgreSQL, tanpa cache localStorage usang) ---
   useEffect(() => {
@@ -3630,6 +3655,50 @@ export default function CustomerPortal({
                           ⚡ Aktif Otomatis 24 Jam
                         </span>
                       </div>
+
+                      {/* Pilih Lokasi / Router (Hanya tampil jika tersedia > 1 router) */}
+                      {availableRouters.length > 1 && (
+                        <div className="p-2.5 sm:p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                            <span className="font-bold text-amber-300 flex items-center gap-1">
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                              {hasUrlRouterId ? 'Lokasi Router Terdeteksi' : 'Pilih Lokasi WiFi / Router Anda'}
+                            </span>
+                            {!hasUrlRouterId && (
+                              <span className="text-amber-200/80 text-[10px]">Agar voucher tidak salah router</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {!hasUrlRouterId && (
+                              <button
+                                type="button"
+                                onClick={() => { setSelectedRouterFilter('all'); setDurationFilter('all'); }}
+                                className={`px-3 py-1 rounded-full text-[11px] font-bold transition border cursor-pointer ${
+                                  selectedRouterFilter === 'all'
+                                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                    : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:border-amber-400/50'
+                                }`}
+                              >
+                                Semua Lokasi
+                              </button>
+                            )}
+                            {availableRouters.map((r) => (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => { setSelectedRouterFilter(r.id); setDurationFilter('all'); }}
+                                className={`px-3 py-1 rounded-full text-[11px] font-bold transition border cursor-pointer ${
+                                  selectedRouterFilter.toLowerCase() === r.id.toLowerCase()
+                                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                    : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:border-amber-400/50'
+                                }`}
+                              >
+                                {r.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Filter Durasi Paket Dinamis berdasarkan paket yang tersedia */}
                       {availableDurationFilters.length > 1 && (
