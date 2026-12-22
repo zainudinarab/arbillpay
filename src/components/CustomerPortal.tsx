@@ -205,22 +205,6 @@ export default function CustomerPortal({
   // Filter Durasi Voucher & Modals untuk 4 Stat Card
   const [durationFilter, setDurationFilter] = useState<'all' | '1h' | '3h' | '1d' | '7d' | '30d'>('all');
   const [showVoucherSayaModal, setShowVoucherSayaModal] = useState(false);
-
-  // Intercept mobile hardware/browser Back button to close Daftar Voucher Saya modal instead of leaving the web app
-  useEffect(() => {
-    if (!showVoucherSayaModal) return;
-    window.history.pushState({ arbillVoucherModal: true }, '');
-    const handlePopState = () => {
-      setShowVoucherSayaModal(false);
-    };
-    window.addEventListener('popstate', handlePopState);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('popstate', handlePopState);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [showVoucherSayaModal]);
   const [showSpeedtestModal, setShowSpeedtestModal] = useState(false);
   const [voucherModalTab, setVoucherModalTab] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired' | 'active' | 'used'>('ready');
   const [voucherHistoryFilter, setVoucherHistoryFilter] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired'>('all');
@@ -308,6 +292,43 @@ export default function CustomerPortal({
 
   // Top-Up Modal State
   const [showTopupModal, setShowTopupModal] = useState(false);
+
+  // Intercept mobile hardware/browser Back button to close ANY open modal instead of leaving the web app
+  const anyPortalModalOpen =
+    showProfileModal ||
+    showVoucherSayaModal ||
+    showSpeedtestModal ||
+    showLanggananModal ||
+    showTagihanModal ||
+    showDetailPackageModal ||
+    showPendingPaymentsModal ||
+    showMemberRegisterModal ||
+    showPaymentModal ||
+    showTopupModal;
+
+  useEffect(() => {
+    if (!anyPortalModalOpen) return;
+    window.history.pushState({ arbillPortalModal: true }, '');
+    const handlePopState = () => {
+      setShowProfileModal(false);
+      setShowVoucherSayaModal(false);
+      setShowSpeedtestModal(false);
+      setShowLanggananModal(false);
+      setShowTagihanModal(false);
+      setShowDetailPackageModal(false);
+      setShowPendingPaymentsModal(false);
+      setShowMemberRegisterModal(false);
+      setShowPaymentModal(false);
+      setShowTopupModal(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyPortalModalOpen]);
   const [showBalance, setShowBalance] = useState<boolean>(true);
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [topupAmount, setTopupAmount] = useState(10000);
