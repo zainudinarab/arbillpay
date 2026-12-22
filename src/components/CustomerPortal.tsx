@@ -3294,19 +3294,21 @@ export default function CustomerPortal({
       <nav className={getNavClass()}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
             <img
-              src="/img/arbill-navbar.svg"
+              src="/img/arbill-icon.svg"
               alt={hotspotName}
-              className="h-8 sm:h-9 w-auto object-contain shrink-0"
+              className="h-8 w-8 sm:h-9 sm:w-9 object-contain shrink-0"
             />
-            <div className="min-w-0">
-              <h1 className={`font-bold text-sm sm:text-lg tracking-wide leading-tight truncate ${
-                isLight ? 'text-slate-900' : 'bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent'
+            <div className="min-w-0 flex flex-col justify-center">
+              <h1 className={`font-black text-base sm:text-lg tracking-wide leading-tight truncate ${
+                isLight ? 'text-slate-900' : 'bg-gradient-to-r from-white via-slate-100 to-sky-200 bg-clip-text text-transparent'
               }`}>
-                {hotspotName}
+                ARBILL
               </h1>
-              <p className="hidden sm:block text-[10px] font-medium text-slate-500 mt-0.5 truncate">{tagline}</p>
+              <p className="text-[10px] sm:text-xs font-medium text-slate-400 leading-tight truncate">
+                {hotspotName.replace(/^arbill\s*/i, '').trim() || 'Hotspot & Internet'}
+              </p>
             </div>
           </div>
 
