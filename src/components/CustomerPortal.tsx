@@ -205,6 +205,22 @@ export default function CustomerPortal({
   // Filter Durasi Voucher & Modals untuk 4 Stat Card
   const [durationFilter, setDurationFilter] = useState<'all' | '1h' | '3h' | '1d' | '7d' | '30d'>('all');
   const [showVoucherSayaModal, setShowVoucherSayaModal] = useState(false);
+
+  // Intercept mobile hardware/browser Back button to close Daftar Voucher Saya modal instead of leaving the web app
+  useEffect(() => {
+    if (!showVoucherSayaModal) return;
+    window.history.pushState({ arbillVoucherModal: true }, '');
+    const handlePopState = () => {
+      setShowVoucherSayaModal(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showVoucherSayaModal]);
   const [showSpeedtestModal, setShowSpeedtestModal] = useState(false);
   const [voucherModalTab, setVoucherModalTab] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired' | 'active' | 'used'>('ready');
   const [voucherHistoryFilter, setVoucherHistoryFilter] = useState<'all' | 'ready' | 'used_active' | 'exhausted' | 'used_expired'>('all');
@@ -6299,8 +6315,8 @@ export default function CustomerPortal({
         }
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+            <div className="bg-slate-900 border-0 sm:border border-slate-800 rounded-none sm:rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[92vh]">
               
               {/* Modal Header */}
               <div className="p-4 sm:p-6 border-b border-slate-800/80 flex items-center justify-between shrink-0 bg-slate-900/90">
