@@ -3858,7 +3858,7 @@ export default function CustomerPortal({
                         {/* Icon + Title */}
                         <div>
                           <div className="flex items-start gap-2.5 sm:gap-3.5 mb-2 sm:mb-3">
-                            <div className={`rounded-xl flex items-center justify-center shrink-0 ${
+                            <div className={`hidden sm:flex rounded-xl items-center justify-center shrink-0 ${
                               voucherColumns === 2 ? 'w-9 h-9 sm:w-12 sm:h-12' : 'w-12 h-12'
                             } ${
                               isTargetFlashSale ? 'bg-rose-500/20 text-rose-400' :
@@ -3901,7 +3901,7 @@ export default function CustomerPortal({
                         </div>
 
                         {/* Price + Buy Button */}
-                        <div className="flex items-center justify-between pt-2 sm:pt-2.5 border-t border-slate-800/60 gap-1.5 sm:gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pt-2 sm:pt-2.5 border-t border-slate-800/60 gap-2">
                           <div className="min-w-0 flex-1">
                             {canBuyFlashSale && fsOrigPrice > fsPromoPrice ? (
                               <div className="flex items-center gap-1 flex-wrap">
@@ -3930,7 +3930,7 @@ export default function CustomerPortal({
                               <p className="text-[8px] text-slate-400 truncate mt-0.5">Maks. promo sudah diklaim</p>
                             )}
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0 w-full sm:w-auto justify-end">
                             <button
                               type="button"
                               onClick={() => {
