@@ -3278,26 +3278,26 @@ export default function CustomerPortal({
 
       {/* ==================== NAVBAR ==================== */}
       <nav className={getNavClass()}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <img
               src="/img/arbill-navbar.svg"
               alt={hotspotName}
-              className="h-9 w-auto object-contain shrink-0"
+              className="h-8 sm:h-9 w-auto object-contain shrink-0"
             />
-            <div>
-              <h1 className={`font-bold text-lg tracking-wide leading-none ${
+            <div className="min-w-0">
+              <h1 className={`font-bold text-sm sm:text-lg tracking-wide leading-tight truncate ${
                 isLight ? 'text-slate-900' : 'bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent'
               }`}>
                 {hotspotName}
               </h1>
-              <p className="text-[10px] font-medium text-slate-500 mt-0.5">{tagline}</p>
+              <p className="hidden sm:block text-[10px] font-medium text-slate-500 mt-0.5 truncate">{tagline}</p>
             </div>
           </div>
 
           {/* Right Side: Auth / Balance Status */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {currentUser ? (
               <>
                 {/* Top Up Button */}
