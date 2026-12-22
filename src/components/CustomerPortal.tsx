@@ -451,12 +451,26 @@ export default function CustomerPortal({
   }, [unpaidInvoices]);
 
   // Helper label durasi dinamis dari paket yang tersedia
+  const readUrlRouterParam = (): string => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const searchParams = new URLSearchParams(window.location.search || '');
+      const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+      const hashParams = new URLSearchParams(hashQuery);
+      return (
+        searchParams.get('router_id') || searchParams.get('routerId') || searchParams.get('router') ||
+        hashParams.get('router_id') || hashParams.get('routerId') || hashParams.get('router') || ''
+      ).trim();
+    } catch {
+      return '';
+    }
+  };
+
   const [selectedRouterFilter, setSelectedRouterFilter] = useState<string>(() => {
-    const rid = (getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router') || '').trim();
-    return rid || 'all';
+    return readUrlRouterParam() || 'all';
   });
 
-  const hasUrlRouterId = Boolean((getUrlParam('router_id') || getUrlParam('routerId') || getUrlParam('router') || '').trim());
+  const hasUrlRouterId = Boolean(readUrlRouterParam());
 
   const availableRouters = useMemo(() => {
     const map = new Map<string, string>();
