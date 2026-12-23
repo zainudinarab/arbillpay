@@ -3699,10 +3699,10 @@ export default function CustomerPortal({
                           <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                             <span className="font-bold text-amber-300 flex items-center gap-1">
                               <Globe className="w-3.5 h-3.5 shrink-0" />
-                              {hasUrlRouterId ? 'Lokasi Router Terdeteksi' : 'Pilih Lokasi WiFi / Router Anda'}
+                              {hasUrlRouterId ? 'Area WiFi Terdeteksi' : 'Pilih Area WiFi Anda'}
                             </span>
                             {!hasUrlRouterId && (
-                              <span className="text-amber-200/80 text-[10px]">Agar voucher tidak salah router</span>
+                              <span className="text-amber-200/80 text-[10px]">Agar voucher tidak salah area</span>
                             )}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -3716,7 +3716,7 @@ export default function CustomerPortal({
                                     : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:border-amber-400/50'
                                 }`}
                               >
-                                Semua Lokasi
+                                Semua Area
                               </button>
                             )}
                             {availableRouters.map((r) => (
