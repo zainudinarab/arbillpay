@@ -3,6 +3,8 @@ import {
   handleWhatsAppWebhook, 
   verifyWhatsAppWebhook, 
   sendDirectTestMessage,
+  getGatewayConfigEndpoint,
+  saveGatewayConfigEndpoint,
   getAiConfigEndpoint,
   saveAiConfigEndpoint,
   testAiEndpoint
@@ -13,6 +15,12 @@ const router = Router();
 // Webhook endpoints (mendukung integrasi WAHA, GoWA, WuzAPI, Fonnte, Wablas, Meta)
 router.post('/webhook', handleWhatsAppWebhook);
 router.get('/webhook', verifyWhatsAppWebhook);
+router.post('/webhook/:provider', handleWhatsAppWebhook);
+router.get('/webhook/:provider', verifyWhatsAppWebhook);
+
+// Gateway Config (termasuk X-Device-Id GoWA)
+router.get('/gateway-config', getGatewayConfigEndpoint);
+router.post('/gateway-config', saveGatewayConfigEndpoint);
 
 // Direct dispatch / test send
 router.post('/send', sendDirectTestMessage);

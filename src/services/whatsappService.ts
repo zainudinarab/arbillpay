@@ -11,10 +11,11 @@ export interface SendWAMessageParams {
   message: string;
   gatewayToken?: string;
   gatewayUrl?: string;
+  deviceId?: string;
 }
 
 export async function sendWhatsAppMessageDirect(params: SendWAMessageParams): Promise<{ success: boolean; mode: 'gateway' | 'click_to_send'; message?: string }> {
-  const { phone, message, gatewayToken, gatewayUrl } = params;
+  const { phone, message, gatewayToken, gatewayUrl, deviceId } = params;
   if (!phone) return { success: false, mode: 'click_to_send', message: 'Nomor telepon kosong' };
 
   let cleanPhone = phone.replace(/[^0-9]/g, '');
@@ -41,12 +42,16 @@ export async function sendWhatsAppMessageDirect(params: SendWAMessageParams): Pr
 
     // 🟢 A. GoWA Engine Config
     if (activeEngine === 'gowa') {
-      targetUrl = config?.gowa?.url || gatewayUrl || 'http://localhost:3000/api/send';
+      targetUrl = config?.gowa?.url || gatewayUrl || 'http://localhost:3000/send/message';
       token = config?.gowa?.token || gatewayToken || '';
-      headers['Authorization'] = token;
-      headers['X-API-KEY'] = token;
+      const devId = (deviceId || config?.gowa?.deviceId || '').trim();
+      if (devId) headers['X-Device-Id'] = devId;
+      if (token) {
+        headers['Authorization'] = token.includes(':')
+          ? `Basic ${btoa(token)}`
+          : `Bearer ${token}`;
+      }
       body = {
-        target: cleanPhone,
         phone: cleanPhone,
         message: message
       };

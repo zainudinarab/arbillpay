@@ -17,9 +17,10 @@ import { testSnmpConnection, fetchOltOnuTelemetryViaSnmp, fetchOltPortInterfaces
 
 export async function listOlts(req: Request, res: Response) {
   try {
+    await pool.query('ALTER TABLE olts ADD COLUMN IF NOT EXISTS snmp_enabled BOOLEAN NOT NULL DEFAULT true').catch(() => {});
     const result = await pool.query(`
       SELECT o.id, o.name, o.brand, o.model, o.ip_address, o.ssh_port, o.telnet_port,
-             o.protocol, o.username, o.snmp_port, o.snmp_community, o.total_pon_ports,
+             o.protocol, o.username, o.snmp_port, o.snmp_community, COALESCE(o.snmp_enabled, true) as snmp_enabled, o.total_pon_ports,
              o.linked_node_id, o.status, o.last_checked_at, o.created_at,
              o.uplink_status, o.pon_status, o.ports_summary,
              fn.name as linked_node_name, fn.type as linked_node_type,
@@ -809,6 +810,31 @@ export async function syncOltSnmpTelemetryAction(req: Request, res: Response) {
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: `Gagal membaca telemetri SNMP: ${err.message}` });
+  }
+}
+
+export async function toggleOltSnmpPollingAction(req: Request, res: Response) {
+  const { id } = req.params;
+  const { enabled } = req.body || {};
+  try {
+    await pool.query('ALTER TABLE olts ADD COLUMN IF NOT EXISTS snmp_enabled BOOLEAN NOT NULL DEFAULT true');
+    const result = typeof enabled === 'boolean'
+      ? await pool.query('UPDATE olts SET snmp_enabled = $1 WHERE id = $2 RETURNING snmp_enabled', [enabled, id])
+      : await pool.query('UPDATE olts SET snmp_enabled = NOT COALESCE(snmp_enabled, true) WHERE id = $1 RETURNING snmp_enabled', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'OLT tidak ditemukan.' });
+    }
+    const next = Boolean(result.rows[0].snmp_enabled);
+    res.json({
+      success: true,
+      id,
+      snmp_enabled: next,
+      message: next
+        ? 'Polling SNMP otomatis aktif (masuk polling SNMP 5 menit).'
+        : 'Polling SNMP otomatis nonaktif (dilewati dari polling 5 menit).'
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: `Gagal mengubah status polling SNMP: ${err.message}` });
   }
 }
 

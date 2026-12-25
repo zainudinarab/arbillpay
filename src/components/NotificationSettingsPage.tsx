@@ -16,7 +16,9 @@ import {
   CheckCircle,
   Bot,
   Brain,
-  HelpCircle
+  Copy,
+  HelpCircle,
+  Webhook
 } from 'lucide-react';
 import { BusinessProfile } from '../types';
 import HeaderBar from './HeaderBar';
@@ -35,7 +37,7 @@ export type WAEngineType = 'gowa' | 'waha' | 'wuzapi' | 'fonnte' | 'disabled';
 
 export interface NotificationGatewayConfig {
   activeEngine: WAEngineType;
-  gowa: { url: string; token: string };
+  gowa: { url: string; token: string; deviceId?: string };
   waha: { url: string; session: string; token: string };
   wuzapi: { url: string; token: string };
   fonnte: { url: string; token: string };
@@ -53,7 +55,8 @@ export default function NotificationSettingsPage({
   const [activeEngine, setActiveEngine] = useState<WAEngineType>('gowa');
   
   // Engines Config States
-  const [gowaUrl, setGowaUrl] = useState('http://localhost:3000/api/send');
+  const [gowaUrl, setGowaUrl] = useState('http://localhost:3000/send/message');
+  const [gowaDeviceId, setGowaDeviceId] = useState('');
   const [gowaToken, setGowaToken] = useState('');
 
   const [wahaUrl, setWahaUrl] = useState('http://localhost:3000/api/sendText');
@@ -73,12 +76,58 @@ export default function NotificationSettingsPage({
 
   // AI WhatsApp Smart Customer Service Assistant States
   const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiProvider, setAiProvider] = useState<'gemini' | 'deepseek' | 'openai' | 'groq'>('deepseek');
+  const [aiProvider, setAiProvider] = useState<'gemini' | 'deepseek' | 'openai' | 'groq' | 'qwen'>('deepseek');
   const [aiApiKey, setAiApiKey] = useState('');
   const [aiModel, setAiModel] = useState('deepseek-chat');
   const [aiTestPrompt, setAiTestPrompt] = useState('Halo min, internet rumah saya kok lemot ya?');
   const [aiTestReply, setAiTestReply] = useState<string | null>(null);
   const [aiTesting, setAiTesting] = useState(false);
+  const [webhookCopied, setWebhookCopied] = useState(false);
+
+  const apiBaseForWebhook = (() => {
+    const raw = (getApiUrl() || '').replace(/\/+$/, '');
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
+    return 'https://arbill.arabpay.my.id';
+  })();
+  const webhookUrl = activeEngine === 'disabled'
+    ? `${apiBaseForWebhook}/api/whatsapp/webhook`
+    : `${apiBaseForWebhook}/api/whatsapp/webhook/${activeEngine}`;
+  const isLocalWebhook = /localhost|127\.0\.0\.1/.test(webhookUrl);
+
+  const webhookSecurityHint: Record<string, { model: string; envKey: string; note: string }> = {
+    gowa: {
+      model: 'HMAC-SHA256 (X-Hub-Signature-256) / Basic Auth',
+      envKey: 'WA_WEBHOOK_SECRET_GOWA',
+      note: 'Untuk kirim keluar, isi user:pass agar otomatis memakai Basic Auth (atau token untuk Bearer).'
+    },
+    waha: {
+      model: 'HMAC-SHA512 / SHA256 (X-Webhook-Hmac)',
+      envKey: 'WA_WEBHOOK_SECRET_WAHA',
+      note: 'Kirim keluar memakai header X-Api-Key. Samakan secret HMAC dengan konfigurasi webhook WAHA.'
+    },
+    wuzapi: {
+      model: 'HMAC-SHA256 (X-Hmac-Signature)',
+      envKey: 'WA_WEBHOOK_SECRET_WUZAPI',
+      note: 'Kirim keluar memakai header Token. Samakan HMAC key dengan instance WuzAPI.'
+    },
+    fonnte: {
+      model: 'Query ?secret=... / Header X-Webhook-Secret',
+      envKey: 'WA_WEBHOOK_SECRET_FONNTE',
+      note: 'Fonnte tidak memakai HMAC bawaan; tambahkan ?secret=NILAI_SECRET pada URL webhook jika env diisi.'
+    }
+  };
+  const currentSecurity = webhookSecurityHint[activeEngine];
+
+  const handleCopyWebhook = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setWebhookCopied(true);
+      setTimeout(() => setWebhookCopied(false), 2000);
+    } catch {
+      setToastMsg({ type: 'error', text: 'Gagal menyalin otomatis. Silakan salin URL Webhook secara manual.' });
+    }
+  };
 
   // Test Direct Dispatch States
   const [testPhone, setTestPhone] = useState(profile.phone || '');
@@ -95,7 +144,11 @@ export default function NotificationSettingsPage({
       if (res.success && res.config) {
         const c = res.config;
         if (c.activeEngine) setActiveEngine(c.activeEngine);
-        if (c.gowa) { setGowaUrl(c.gowa.url || ''); setGowaToken(c.gowa.token || ''); }
+        if (c.gowa) {
+          setGowaUrl(c.gowa.url || '');
+          setGowaDeviceId(c.gowa.deviceId || '');
+          setGowaToken(c.gowa.token || '');
+        }
         if (c.waha) { setWahaUrl(c.waha.url || ''); setWahaSession(c.waha.session || 'default'); setWahaToken(c.waha.token || ''); }
         if (c.wuzapi) { setWuzapiUrl(c.wuzapi.url || ''); setWuzapiToken(c.wuzapi.token || ''); }
         if (c.fonnte) { setFonnteUrl(c.fonnte.url || 'https://api.fonnte.com/send'); setFonnteToken(c.fonnte.token || ''); }
@@ -105,8 +158,16 @@ export default function NotificationSettingsPage({
       }
     });
 
-    // Load AI Assistant Config from Backend
+    // Load AI & Gateway Config from Backend PostgreSQL
     const apiUrl = getApiUrl();
+    fetch(`${apiUrl}/api/whatsapp/gateway-config`)
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.success && d.config && d.config.provider === 'gowa' && d.config.deviceId) {
+          setGowaDeviceId(prev => prev || d.config.deviceId);
+        }
+      })
+      .catch(() => {});
     fetch(`${apiUrl}/api/whatsapp/ai-config`)
       .then(r => r.json())
       .then(d => {
@@ -127,7 +188,7 @@ export default function NotificationSettingsPage({
 
     const config: NotificationGatewayConfig = {
       activeEngine,
-      gowa: { url: gowaUrl.trim(), token: gowaToken.trim() },
+      gowa: { url: gowaUrl.trim(), token: gowaToken.trim(), deviceId: gowaDeviceId.trim() },
       waha: { url: wahaUrl.trim(), session: wahaSession.trim(), token: wahaToken.trim() },
       wuzapi: { url: wuzapiUrl.trim(), token: wuzapiToken.trim() },
       fonnte: { url: fonnteUrl.trim(), token: fonnteToken.trim() },
@@ -139,9 +200,30 @@ export default function NotificationSettingsPage({
     try {
       const res = await saveNotificationGatewaySettingsToFirestore(config);
       
-      // Save AI Assistant Settings to PostgreSQL
+      // Sync active Gateway Config (termasuk X-Device-Id GoWA) ke PostgreSQL agar worker backend memakainya
       const apiUrl = getApiUrl();
-      await fetch(`${apiUrl}/api/whatsapp/ai-config`, {
+      if (activeEngine !== 'disabled') {
+        let gwUrl = '';
+        let gwKey = '';
+        let gwDev = '';
+        let gwSession = 'default';
+        if (activeEngine === 'gowa') { gwUrl = gowaUrl.trim(); gwKey = gowaToken.trim(); gwDev = gowaDeviceId.trim(); }
+        else if (activeEngine === 'waha') { gwUrl = wahaUrl.trim(); gwKey = wahaToken.trim(); gwSession = wahaSession.trim() || 'default'; }
+        else if (activeEngine === 'wuzapi') { gwUrl = wuzapiUrl.trim(); gwKey = wuzapiToken.trim(); }
+        else if (activeEngine === 'fonnte') { gwUrl = fonnteUrl.trim(); gwKey = fonnteToken.trim(); }
+        const gwRes = await fetch(`${apiUrl}/api/whatsapp/gateway-config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: activeEngine, gatewayUrl: gwUrl, apiKey: gwKey, deviceId: gwDev, session: gwSession })
+        });
+        if (!gwRes.ok) {
+          const gwErr = await gwRes.json().catch(() => ({}));
+          throw new Error(gwErr.message || 'Gagal menyimpan konfigurasi WA Gateway ke server.');
+        }
+      }
+
+      // Save AI Assistant Settings to PostgreSQL
+      const aiSaveRes = await fetch(`${apiUrl}/api/whatsapp/ai-config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -150,7 +232,11 @@ export default function NotificationSettingsPage({
           apiKey: aiApiKey,
           model: aiModel
         })
-      }).catch(() => {});
+      });
+      if (!aiSaveRes.ok) {
+        const aiErrData = await aiSaveRes.json().catch(() => ({}));
+        throw new Error(aiErrData.message || 'Gagal menyimpan pengaturan AI Assistant ke server.');
+      }
 
       if (res.success) {
         // Also sync active token to BusinessProfile for global fallback
@@ -167,9 +253,9 @@ export default function NotificationSettingsPage({
           waGatewayUrl: activeUrl
         });
 
-        setToastMsg({ type: 'success', text: `✅ Pengaturan WA Gateway (${activeEngine.toUpperCase()}) & AI Assistant berhasil disimpan!` });
+        setToastMsg({ type: 'success', text: `âœ… Pengaturan WA Gateway (${activeEngine.toUpperCase()}) & AI Assistant berhasil disimpan!` });
       } else {
-        setToastMsg({ type: 'error', text: '⚠️ Gagal menyimpan ke cloud, tersimpan di browser.' });
+        setToastMsg({ type: 'error', text: 'âš ï¸ Gagal menyimpan ke cloud, tersimpan di browser.' });
       }
     } catch (err: any) {
       setToastMsg({ type: 'error', text: err?.message || 'Gagal menyimpan pengaturan.' });
@@ -193,10 +279,10 @@ export default function NotificationSettingsPage({
       if (data.success) {
         setAiTestReply(data.reply);
       } else {
-        setAiTestReply(`⚠️ ${data.message || 'Gagal mendapatkan jawaban AI'}`);
+        setAiTestReply(`âš ï¸ ${data.message || 'Gagal mendapatkan jawaban AI'}`);
       }
     } catch (e: any) {
-      setAiTestReply(`❌ Error: ${e.message}`);
+      setAiTestReply(`âŒ Error: ${e.message}`);
     } finally {
       setAiTesting(false);
     }
@@ -223,16 +309,17 @@ export default function NotificationSettingsPage({
         phone: testPhone,
         message: testMessage,
         gatewayToken: token,
-        gatewayUrl: url
+        gatewayUrl: url,
+        deviceId: activeEngine === 'gowa' ? gowaDeviceId.trim() : undefined
       });
 
       if (res.mode === 'gateway') {
-        setTestResult({ text: `✅ Pesan berhasil dikirim otomatis oleh Engine ${activeEngine.toUpperCase()}!`, isError: false });
+        setTestResult({ text: `âœ… Pesan berhasil dikirim otomatis oleh Engine ${activeEngine.toUpperCase()}!`, isError: false });
       } else {
-        setTestResult({ text: `💬 Membuka WhatsApp 1-Klik (Mode Gateway tidak aktif / Token Kosong).`, isError: false });
+        setTestResult({ text: `ðŸ’¬ Membuka WhatsApp 1-Klik (Mode Gateway tidak aktif / Token Kosong).`, isError: false });
       }
     } catch (err: any) {
-      setTestResult({ text: `❌ Gagal tes pengiriman: ${err?.message || 'Error'}`, isError: true });
+      setTestResult({ text: `âŒ Gagal tes pengiriman: ${err?.message || 'Error'}`, isError: true });
     } finally {
       setTestLoading(false);
     }
@@ -342,24 +429,34 @@ export default function NotificationSettingsPage({
                   <Sparkles size={16} />
                   <span>GoWA (Go WhatsApp Gateway) aktif. Pastikan server GoWA Anda aktif dan menerima kiriman JSON `target` & `message`.</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>
                     <label className="block font-bold text-slate-300 mb-1">API Endpoint URL GoWA *</label>
                     <input
                       type="text"
                       value={gowaUrl}
                       onChange={(e) => setGowaUrl(e.target.value)}
-                      placeholder="http://gowa.domain-isp-anda.com:3000/api/send"
+                      placeholder="http://gowa.domain-isp-anda.com:3000/send/message"
                       className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-300 mb-1">API Key / Token Auth GoWA</label>
+                    <label className="block font-bold text-slate-300 mb-1">Device ID (X-Device-Id)</label>
+                    <input
+                      type="text"
+                      value={gowaDeviceId}
+                      onChange={(e) => setGowaDeviceId(e.target.value)}
+                      placeholder="Contoh: my-device / isp-01"
+                      className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">Basic Auth (user:pass) / Token GoWA</label>
                     <input
                       type="password"
                       value={gowaToken}
                       onChange={(e) => setGowaToken(e.target.value)}
-                      placeholder="Contoh: gowa_secret_token_key"
+                      placeholder="Contoh: admin:rahasia atau bearer_token"
                       className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-emerald-500"
                     />
                   </div>
@@ -476,8 +573,60 @@ export default function NotificationSettingsPage({
             {/* Disabled Mode */}
             {activeEngine === 'disabled' && (
               <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl text-xs text-slate-400 space-y-1">
-                <p className="font-bold text-white">🚫 Gateway Otomatis Dinonaktifkan</p>
+                <p className="font-bold text-white">ðŸš« Gateway Otomatis Dinonaktifkan</p>
                 <p>Pengiriman pesan WhatsApp akan menggunakan mode manual 1-klik (membuka WhatsApp Web / App dengan draf pesan otomatis).</p>
+              </div>
+            )}
+
+            {/* Webhook Endpoint Khusus Service Aktif */}
+            {activeEngine !== 'disabled' && (
+              <div className="p-4 bg-slate-900/90 border border-slate-700/80 rounded-2xl space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-cyan-300 flex items-center gap-1.5">
+                    <Webhook size={14} />
+                    <span>URL Webhook Masuk ({activeEngine.toUpperCase()})</span>
+                  </p>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                    POST /api/whatsapp/webhook/{activeEngine}
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={webhookUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-emerald-300 font-mono text-[11px] focus:outline-none focus:border-cyan-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyWebhook}
+                    className={`px-4 py-2 rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
+                      webhookCopied
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-cyan-600 hover:bg-cyan-500 text-white'
+                    }`}
+                  >
+                    {webhookCopied ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{webhookCopied ? 'Tersalin!' : 'Salin Webhook'}</span>
+                  </button>
+                </div>
+                {currentSecurity && (
+                  <div className="text-[11px] text-slate-300 space-y-0.5 pt-0.5">
+                    <p>
+                      Model keamanan: <strong className="text-white">{currentSecurity.model}</strong> Â· Env secret:{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">{currentSecurity.envKey}</code>{' '}
+                      <span className="text-slate-400">(opsional, fallback <code className="text-slate-300">WA_WEBHOOK_SECRET</code>)</span>
+                    </p>
+                    <p className="text-slate-400">{currentSecurity.note}</p>
+                  </div>
+                )}
+                {isLocalWebhook && (
+                  <p className="text-[11px] text-amber-300 flex items-center gap-1.5">
+                    <AlertCircle size={13} className="shrink-0" />
+                    <span>Alamat masih lokal (<code className="font-mono">localhost</code>). WA Gateway di server lain wajib memanggil domain HTTPS publik (atau tunnel Cloudflare / ngrok).</span>
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -498,7 +647,7 @@ export default function NotificationSettingsPage({
                   className="w-4 h-4 rounded text-emerald-500 focus:ring-0 cursor-pointer"
                 />
                 <div>
-                  <p className="font-bold text-white">📢 Kirim Tagihan Baru Otomatis saat Terbit</p>
+                  <p className="font-bold text-white">ðŸ“¢ Kirim Tagihan Baru Otomatis saat Terbit</p>
                   <p className="text-[11px] text-slate-400">Sistem otomatis mengirim rincian tagihan & link QRIS ArabPay saat invoice dibuat.</p>
                 </div>
               </label>
@@ -511,7 +660,7 @@ export default function NotificationSettingsPage({
                   className="w-4 h-4 rounded text-emerald-500 focus:ring-0 cursor-pointer"
                 />
                 <div>
-                  <p className="font-bold text-white">💳 Kirim Struk Pembayaran Lunas Otomatis</p>
+                  <p className="font-bold text-white">ðŸ’³ Kirim Struk Pembayaran Lunas Otomatis</p>
                   <p className="text-[11px] text-slate-400">Sistem otomatis mengirim konfirmasi pembayaran lunas & bukti transaksi kepada pelanggan.</p>
                 </div>
               </label>
@@ -524,7 +673,7 @@ export default function NotificationSettingsPage({
                   className="w-4 h-4 rounded text-emerald-500 focus:ring-0 cursor-pointer"
                 />
                 <div>
-                  <p className="font-bold text-white">🚨 Kirim Pengingat Jatuh Tempo (Auto-Billing Scan H-3 & H-1)</p>
+                  <p className="font-bold text-white">ðŸš¨ Kirim Pengingat Jatuh Tempo (Auto-Billing Scan H-3 & H-1)</p>
                   <p className="text-[11px] text-slate-400">Sistem otomatis memproses scan harian dan mengirim peringatan sebelum masa aktif paket habis.</p>
                 </div>
               </label>
@@ -539,7 +688,7 @@ export default function NotificationSettingsPage({
                 <span>4. Asisten AI Customer Service Pintar (Natural Language Chatbot)</span>
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                DeepSeek / Google Gemini / OpenAI / Groq
+                DeepSeek / Gemini / OpenAI / Groq / Qwen
               </span>
             </div>
 
@@ -580,14 +729,16 @@ export default function NotificationSettingsPage({
                         const prov = e.target.value;
                         setAiProvider(prov);
                         if (prov === 'deepseek') setAiModel('deepseek-chat');
-                        else if (prov === 'gemini') setAiModel('gemini-1.5-flash');
+                        else if (prov === 'gemini') setAiModel('gemini-2.0-flash');
                         else if (prov === 'groq') setAiModel('llama-3.3-70b-versatile');
+                        else if (prov === 'qwen') setAiModel('qwen-plus');
                         else setAiModel('gpt-4o-mini');
                       }}
                       className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-indigo-500"
                     >
                       <option value="deepseek">DeepSeek AI (deepseek-chat / V3 - Sangat Murah & Pintar)</option>
                       <option value="gemini">Google Gemini (Cepat & Cerdas)</option>
+                      <option value="qwen">Qwen AI (Alibaba DashScope - qwen-plus)</option>
                       <option value="openai">OpenAI (ChatGPT gpt-4o-mini)</option>
                       <option value="groq">Groq Cloud (Llama 3.3 Ultra Fast)</option>
                     </select>
@@ -610,7 +761,7 @@ export default function NotificationSettingsPage({
                       type="text"
                       value={aiModel}
                       onChange={(e) => setAiModel(e.target.value)}
-                      placeholder="deepseek-chat / gemini-1.5-flash / gpt-4o-mini"
+                      placeholder="deepseek-chat / gemini-2.0-flash / qwen-plus / gpt-4o-mini"
                       className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -654,7 +805,7 @@ export default function NotificationSettingsPage({
               {aiTestReply && (
                 <div className="p-4 bg-slate-900/90 border border-indigo-900/60 rounded-2xl text-xs space-y-1.5 animate-fade-in">
                   <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block">
-                    💬 Simulasi Jawaban WhatsApp Bot AI:
+                    ðŸ’¬ Simulasi Jawaban WhatsApp Bot AI:
                   </span>
                   <div className="text-slate-200 whitespace-pre-wrap leading-relaxed">
                     {aiTestReply}

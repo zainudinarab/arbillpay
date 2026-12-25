@@ -69,6 +69,7 @@ export interface OltItem {
   enable_password?: string;
   snmp_port?: number;
   snmp_community?: string;
+  snmp_enabled?: boolean;
   total_pon_ports?: number;
   linked_node_id?: string | null;
   linked_node_name?: string | null;
@@ -207,6 +208,8 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
   const [readingOpticalId, setReadingOpticalId] = useState<string | null>(null);
   const [opticalResults, setOpticalResults] = useState<{ [onuKey: string]: { rx: number | null; tx: number | null; olt_rx: number | null; raw?: string } }>({});
   const [rebootingId, setRebootingId] = useState<string | null>(null);
+  const [togglingSnmpPollId, setTogglingSnmpPollId] = useState<string | null>(null);
+  const [detailFeedback, setDetailFeedback] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [uncfgList, setUncfgList] = useState<any[]>([]);
   const [scanningUncfg, setScanningUncfg] = useState(false);
 
@@ -700,31 +703,45 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
   const handleCheckOpticalPower = async (onu: OnuListItem) => {
     const onuKey = `${onu.pon_port}:${onu.onu_id}`;
     setReadingOpticalId(onuKey);
+    setDetailFeedback({ type: 'info', text: 'Sedang membaca redaman optik live dari OLT via SSH (sekitar 5–15 detik)...' });
     try {
       const apiUrl = getApiUrl();
       const res = await fetch(`${apiUrl}/api/olts/${selectedOltForOnu}/optical-power?pon_port=${onu.pon_port}&onu_id=${onu.onu_id}`);
       const data = await res.json();
       if (data.success && data.reading) {
+        const rd = data.reading;
         setOpticalResults(prev => ({
           ...prev,
           [onuKey]: {
-            rx: data.reading.rx_power_dbm,
-            tx: data.reading.tx_power_dbm,
-            olt_rx: data.reading.olt_rx_power_dbm,
-            raw: data.reading.raw_output
+            rx: rd.rx_power_dbm,
+            tx: rd.tx_power_dbm,
+            olt_rx: rd.olt_rx_power_dbm,
+            raw: rd.raw_output
           }
         }));
-        // Update di state onus agar langsung tampil di kolom Redaman
-        setOnus(prev => prev.map(o => (String(o.pon_port) === String(onu.pon_port) && o.onu_id === onu.onu_id) ? { ...o, rx_power: data.reading.rx_power_dbm } : o));
-        setToastMsg({
-          type: 'success',
-          text: `Redaman ONU ${onu.pon_port}:${onu.onu_id}: Rx ${data.reading.rx_power_dbm ?? '-'} dBm | OLT Rx ${data.reading.olt_rx_power_dbm ?? '-'} dBm`
-        });
+        const patch: Partial<OnuListItem> = {
+          rx_power: rd.rx_power_dbm ?? onu.rx_power,
+          rx_power_dbm: rd.rx_power_dbm ?? onu.rx_power_dbm,
+          tx_power: rd.tx_power_dbm ?? onu.tx_power,
+          tx_power_dbm: rd.tx_power_dbm ?? onu.tx_power_dbm,
+          temp: rd.temperature_c ?? onu.temp,
+          voltage: rd.voltage_v ?? onu.voltage,
+          bias_current: rd.bias_current_ma ?? onu.bias_current
+        };
+        setOnus(prev => prev.map(o => (String(o.pon_port) === String(onu.pon_port) && o.onu_id === onu.onu_id) ? { ...o, ...patch } : o));
+        setSelectedOnuForDetail(prev => (prev && String(prev.pon_port) === String(onu.pon_port) && prev.onu_id === onu.onu_id) ? { ...prev, ...patch } : prev);
+        const msg = `Diperbarui live: Rx ${rd.rx_power_dbm ?? '-'} dBm | Tx ${rd.tx_power_dbm ?? '-'} dBm | Suhu ${rd.temperature_c ?? '-'}°C | Volt ${rd.voltage_v ?? '-'} V`;
+        setDetailFeedback({ type: 'success', text: msg });
+        setToastMsg({ type: 'success', text: `ONU ${onu.pon_port}:${onu.onu_id} — ${msg}` });
       } else {
-        setToastMsg({ type: 'error', text: data.message || 'Gagal membaca redaman optik' });
+        const errText = data.message || 'Gagal membaca redaman optik';
+        setDetailFeedback({ type: 'error', text: errText });
+        setToastMsg({ type: 'error', text: errText });
       }
     } catch (err: any) {
-      setToastMsg({ type: 'error', text: `Gagal baca redaman: ${err.message}` });
+      const errText = `Gagal baca redaman: ${err.message}`;
+      setDetailFeedback({ type: 'error', text: errText });
+      setToastMsg({ type: 'error', text: errText });
     } finally {
       setReadingOpticalId(null);
     }
@@ -736,6 +753,7 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
     if (!window.confirm(`Kirim perintah REBOOT ke OLT untuk merestart modem ONU ${onu.pon_port}:${onu.onu_id} (${onu.customer_name || onu.sn})?`)) return;
 
     setRebootingId(onuKey);
+    setDetailFeedback({ type: 'info', text: 'Mengirim perintah REBOOT ke OLT via SSH...' });
     try {
       const apiUrl = getApiUrl();
       const res = await fetch(`${apiUrl}/api/olts/${selectedOltForOnu}/reboot-onu`, {
@@ -745,14 +763,43 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
       });
       const data = await res.json();
       if (data.success) {
+        setDetailFeedback({ type: 'success', text: data.message });
         setToastMsg({ type: 'success', text: data.message });
       } else {
-        setToastMsg({ type: 'error', text: data.message || 'Gagal me-reboot ONU' });
+        const errText = data.message || 'Gagal me-reboot ONU';
+        setDetailFeedback({ type: 'error', text: errText });
+        setToastMsg({ type: 'error', text: errText });
       }
     } catch (err: any) {
-      setToastMsg({ type: 'error', text: `Error reboot: ${err.message}` });
+      const errText = `Error reboot: ${err.message}`;
+      setDetailFeedback({ type: 'error', text: errText });
+      setToastMsg({ type: 'error', text: errText });
     } finally {
       setRebootingId(null);
+    }
+  };
+
+  const handleToggleSnmpPoll = async (olt: OltItem) => {
+    setTogglingSnmpPollId(olt.id);
+    try {
+      const apiUrl = getApiUrl();
+      const nextVal = !(olt.snmp_enabled ?? true);
+      const res = await fetch(`${apiUrl}/api/olts/${olt.id}/toggle-snmp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: nextVal })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setOlts(prev => prev.map(item => item.id === olt.id ? { ...item, snmp_enabled: data.snmp_enabled } : item));
+        setToastMsg({ type: 'success', text: data.message });
+      } else {
+        setToastMsg({ type: 'error', text: data.message || 'Gagal mengubah status polling SNMP.' });
+      }
+    } catch (err: any) {
+      setToastMsg({ type: 'error', text: `Gagal toggle polling SNMP: ${err.message}` });
+    } finally {
+      setTogglingSnmpPollId(null);
     }
   };
 
@@ -1169,6 +1216,30 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
                           <span>{enablingSnmpId === olt.id ? 'Memproses...' : 'Aktif SNMP'}</span>
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSnmpPoll(olt)}
+                        disabled={togglingSnmpPollId === olt.id}
+                        className={`w-full px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-between border transition-all cursor-pointer disabled:opacity-50 ${
+                          (olt.snmp_enabled ?? true)
+                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                        title="Jika aktif, OLT ini otomatis dipolling SNMP setiap 5 menit"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Activity size={11} className={togglingSnmpPollId === olt.id ? 'animate-spin' : ''} />
+                          <span>Polling SNMP (5m)</span>
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          (olt.snmp_enabled ?? true)
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-300 text-slate-700'
+                        }`}>
+                          {togglingSnmpPollId === olt.id ? '...' : (olt.snmp_enabled ?? true) ? 'AKTIF' : 'OFF'}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -2500,40 +2571,62 @@ export default function OltManagement({ profile, t, onLogout }: OltManagementPro
               </div>
             </div>
 
-            {/* Footer Buttons */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleCheckOpticalPower(selectedOnuForDetail);
-                  }}
-                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
-                >
-                  <Radio size={14} />
-                  <span>Ukur Redaman Ulang (Live)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleRebootOnu(selectedOnuForDetail);
-                  }}
-                  className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-xs rounded-xl border border-amber-200 flex items-center gap-1.5 cursor-pointer transition-all"
-                >
-                  <RotateCcw size={14} />
-                  <span>Reboot ONU</span>
-                </button>
+            {/* Status Feedback Live di Dalam Modal */}
+            {detailFeedback && (
+              <div className={`px-4 py-2 text-xs font-semibold border-t flex items-center gap-2 ${
+                detailFeedback.type === 'info'
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : detailFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+              }`}>
+                {detailFeedback.type === 'info' && <RefreshCw size={13} className="animate-spin shrink-0" />}
+                <span>{detailFeedback.text}</span>
               </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => setSelectedOnuForDetail(null)}
-                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
+            {/* Footer Buttons */}
+            {(() => {
+              const detailKey = `${selectedOnuForDetail.pon_port}:${selectedOnuForDetail.onu_id}`;
+              const isReading = readingOpticalId === detailKey;
+              const isRebooting = rebootingId === detailKey;
+              return (
+                <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isReading || isRebooting}
+                      onClick={() => handleCheckOpticalPower(selectedOnuForDetail)}
+                      className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-wait text-white font-extrabold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      {isReading ? <RefreshCw size={14} className="animate-spin" /> : <Radio size={14} />}
+                      <span>{isReading ? 'Mengukur Live...' : 'Ukur Redaman Ulang (Live)'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isReading || isRebooting}
+                      onClick={() => handleRebootOnu(selectedOnuForDetail)}
+                      className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 disabled:opacity-60 disabled:cursor-wait text-amber-800 font-extrabold text-xs rounded-xl border border-amber-200 flex items-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      {isRebooting ? <RefreshCw size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                      <span>{isRebooting ? 'Mengirim Reboot...' : 'Reboot ONU'}</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailFeedback(null);
+                      setSelectedOnuForDetail(null);
+                    }}
+                    className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

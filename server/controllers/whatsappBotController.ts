@@ -130,7 +130,7 @@ function extractSenderAndMessage(body: any): { sender: string; text: string; fro
  */
 export interface AiWaConfig {
   enabled: boolean;
-  provider: 'gemini' | 'deepseek' | 'openai' | 'groq';
+  provider: 'gemini' | 'deepseek' | 'openai' | 'groq' | 'qwen';
   apiKey: string;
   model: string;
 }
@@ -277,11 +277,13 @@ async function askAiCustomerAssistant(customer: any, biz: BusinessInfo, userMess
 
   let aiReply: string | null = null;
   if (aiCfg.provider === 'gemini') {
-    aiReply = await queryGemini(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'gemini-1.5-flash');
+    aiReply = await queryGemini(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'gemini-2.0-flash');
   } else if (aiCfg.provider === 'deepseek') {
     aiReply = await queryOpenAi(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'deepseek-chat', 'https://api.deepseek.com');
   } else if (aiCfg.provider === 'groq') {
     aiReply = await queryOpenAi(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'llama-3.3-70b-versatile', 'https://api.groq.com/openai/v1');
+  } else if (aiCfg.provider === 'qwen') {
+    aiReply = await queryOpenAi(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'qwen-plus', process.env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1');
   } else {
     aiReply = await queryOpenAi(aiCfg.apiKey, userMessage, systemInstruction, aiCfg.model || 'gpt-4o-mini', 'https://api.openai.com/v1');
   }
@@ -740,6 +742,70 @@ export async function testAiEndpoint(req: Request, res: Response) {
       prompt,
       reply
     });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function getGatewayConfigEndpoint(req: Request, res: Response) {
+  let cfg: any = {
+    provider: (process.env.WA_PROVIDER || 'waha').toLowerCase(),
+    gatewayUrl: (process.env.WA_GATEWAY_URL || 'http://localhost:3000').replace(/\/$/, ''),
+    apiKey: process.env.WA_API_KEY || '',
+    deviceId: process.env.WA_DEVICE_ID || '',
+    session: process.env.WA_SESSION || 'default'
+  };
+  try {
+    const r = await pool.query("SELECT value FROM system_settings WHERE key = 'wa_gateway_config' LIMIT 1");
+    if (r.rows.length > 0 && r.rows[0].value) {
+      const saved = JSON.parse(r.rows[0].value);
+      cfg = { ...cfg, ...saved };
+    }
+  } catch (_) {}
+  const masked = cfg.apiKey
+    ? (cfg.apiKey.length >= 8 ? `${cfg.apiKey.slice(0, 4)}••••${cfg.apiKey.slice(-4)}` : '••••••••')
+    : '';
+  res.json({
+    success: true,
+    config: {
+      provider: cfg.provider,
+      gatewayUrl: cfg.gatewayUrl,
+      apiKey: masked,
+      hasKey: !!cfg.apiKey,
+      deviceId: cfg.deviceId || '',
+      session: cfg.session || 'default'
+    }
+  });
+}
+
+export async function saveGatewayConfigEndpoint(req: Request, res: Response) {
+  const { provider, gatewayUrl, apiKey, deviceId, session } = req.body || {};
+  try {
+    let existing: any = {
+      provider: (process.env.WA_PROVIDER || 'gowa').toLowerCase(),
+      gatewayUrl: (process.env.WA_GATEWAY_URL || '').replace(/\/$/, ''),
+      apiKey: process.env.WA_API_KEY || '',
+      deviceId: process.env.WA_DEVICE_ID || '',
+      session: process.env.WA_SESSION || 'default'
+    };
+    const r = await pool.query("SELECT value FROM system_settings WHERE key = 'wa_gateway_config' LIMIT 1").catch(() => ({ rows: [] }));
+    if (r.rows.length > 0 && r.rows[0].value) {
+      try { existing = { ...existing, ...JSON.parse(r.rows[0].value) }; } catch (_) {}
+    }
+    const cleanKey = String(apiKey || '').trim();
+    const finalKey = (!cleanKey || cleanKey.includes('••••')) ? existing.apiKey : cleanKey;
+    const saved = {
+      provider: String(provider || existing.provider || 'gowa').toLowerCase().trim(),
+      gatewayUrl: String(gatewayUrl ?? existing.gatewayUrl ?? '').replace(/\/$/, '').trim(),
+      apiKey: finalKey,
+      deviceId: String(deviceId ?? '').trim(),
+      session: String(session || existing.session || 'default').trim()
+    };
+    await pool.query(
+      "INSERT INTO system_settings (key, value, updated_at) VALUES ('wa_gateway_config', $1, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()",
+      [JSON.stringify(saved)]
+    );
+    res.json({ success: true, message: 'Konfigurasi WA Gateway (termasuk X-Device-Id) berhasil disimpan!' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }

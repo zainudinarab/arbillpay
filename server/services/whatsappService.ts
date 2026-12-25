@@ -1,3 +1,5 @@
+import { pool } from '../config/db.js';
+
 export function formatPhoneNumber(phone: string): string {
   if (!phone) return '';
   let cleaned = phone.replace(/\D/g, '');
@@ -8,10 +10,23 @@ export function formatPhoneNumber(phone: string): string {
 }
 
 export async function sendWhatsAppMessage(toPhone: string, message: string): Promise<{ success: boolean; message: string; data?: any }> {
-  const provider = (process.env.WA_PROVIDER || 'waha').toLowerCase();
-  const gatewayUrl = (process.env.WA_GATEWAY_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const apiKey = process.env.WA_API_KEY || '';
-  const session = process.env.WA_SESSION || 'default';
+  let provider = (process.env.WA_PROVIDER || 'waha').toLowerCase();
+  let gatewayUrl = (process.env.WA_GATEWAY_URL || 'http://localhost:3000').replace(/\/$/, '');
+  let apiKey = process.env.WA_API_KEY || '';
+  let session = process.env.WA_SESSION || 'default';
+  let deviceId = process.env.WA_DEVICE_ID || '';
+
+  try {
+    const cfgRes = await pool.query("SELECT value FROM system_settings WHERE key = 'wa_gateway_config' LIMIT 1");
+    if (cfgRes.rows.length > 0 && cfgRes.rows[0].value) {
+      const saved = JSON.parse(cfgRes.rows[0].value);
+      if (saved.provider) provider = String(saved.provider).toLowerCase();
+      if (saved.gatewayUrl) gatewayUrl = String(saved.gatewayUrl).replace(/\/$/, '');
+      if (saved.apiKey) apiKey = String(saved.apiKey);
+      if (saved.session) session = String(saved.session);
+      if (saved.deviceId) deviceId = String(saved.deviceId);
+    }
+  } catch (_) {}
   
   const formattedPhone = formatPhoneNumber(toPhone);
   if (!formattedPhone) {
@@ -37,12 +52,19 @@ export async function sendWhatsAppMessage(toPhone: string, message: string): Pro
       return { success: res.ok, message: res.ok ? 'Pesan WAHA terkirim' : (data.message || 'Gagal WAHA'), data };
 
     } else if (provider === 'gowa') {
-      // GoWA (Golang WhatsApp API)
-      const res = await fetch(`${gatewayUrl}/send/message`, {
+      // GoWA (Golang WhatsApp API - support X-Device-Id & Basic Auth user:pass / Bearer)
+      const gowaEndpoint = gatewayUrl.includes('/send') ? gatewayUrl : `${gatewayUrl}/send/message`;
+      const authHeader = apiKey
+        ? (apiKey.includes(':')
+            ? `Basic ${Buffer.from(apiKey).toString('base64')}`
+            : `Bearer ${apiKey}`)
+        : '';
+      const res = await fetch(gowaEndpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {})
+          ...(deviceId ? { 'X-Device-Id': deviceId } : {}),
+          ...(authHeader ? { 'Authorization': authHeader } : {})
         },
         body: JSON.stringify({
           phone: formattedPhone,

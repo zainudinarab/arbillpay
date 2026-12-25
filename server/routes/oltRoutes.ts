@@ -14,6 +14,7 @@ import {
   getOnuOptical,
   rebootOnuAction,
   testOltSnmpAction,
+  toggleOltSnmpPollingAction,
   enableOltSnmpAction,
   syncOltSnmpTelemetryAction,
   getUnconfiguredOnusAction
@@ -28,6 +29,7 @@ router.put('/olts/:id', editOlt);
 router.delete('/olts/:id', deleteOlt);
 router.post('/olts/:id/test-connection', testOlt);
 router.post('/olts/:id/test-snmp', testOltSnmpAction);
+router.post('/olts/:id/toggle-snmp', toggleOltSnmpPollingAction);
 router.post('/olts/:id/enable-snmp', enableOltSnmpAction);
 router.post('/olts/:id/link-node', linkOltToNode);
 
