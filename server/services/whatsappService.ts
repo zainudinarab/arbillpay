@@ -26,8 +26,8 @@ export async function sendWhatsAppMessage(toPhone: string, message: string): Pro
       if (saved.session) session = String(saved.session);
       if (saved.deviceId) deviceId = String(saved.deviceId);
     }
-  } catch (_) {}
-  
+  } catch (_) { }
+
   const formattedPhone = formatPhoneNumber(toPhone);
   if (!formattedPhone) {
     return { success: false, message: 'Nomor WhatsApp tidak valid atau kosong.' };
@@ -56,8 +56,8 @@ export async function sendWhatsAppMessage(toPhone: string, message: string): Pro
       const gowaEndpoint = gatewayUrl.includes('/send') ? gatewayUrl : `${gatewayUrl}/send/message`;
       const authHeader = apiKey
         ? (apiKey.includes(':')
-            ? `Basic ${Buffer.from(apiKey).toString('base64')}`
-            : `Bearer ${apiKey}`)
+          ? `Basic ${Buffer.from(apiKey).toString('base64')}`
+          : `Bearer ${apiKey}`)
         : '';
       const res = await fetch(gowaEndpoint, {
         method: 'POST',
